@@ -41,7 +41,7 @@
 - **全局快捷键** — 默认 `⌘⇧U` / `Ctrl+Shift+U`，在任何应用里都能唤出或收起弹窗；设置里可换成 `⌘⇧A`、录制自己的组合键（点“自定义”后直接按，`Esc` 取消），或关掉；被别的应用占用时会如实说明。
 - **更新检查不打扰** — 应用每天最多静默问一次 GitHub Releases（8 秒超时，失败就当没问过），有新版本时页脚版本号旁出现一枚安静的「v0.9.1 可用」胶囊，点击直达发布页；设置底部有「检查更新」可以随时手动问一次；哪家的接口变了、而新版本已经修好时，那一行会直接给出「更新到 vX.Y.Z」的入口。
 - **订阅档位** — 自动识别 Max、Pro、Plus、SuperGrok、Ultra、Individual 等档位。
-- **零配置** — 直接复用 ChatGPT 桌面版（Codex）、Claude Code、Grok Build、Antigravity、GitHub CLI / Copilot CLI 已有的登录；只用 Claude / Grok 网页版或 App？在设置里登录一次账号就行。没装或没登录 Antigravity 时，Antigravity 一行自动改读 Gemini CLI 的登录（「设置 → Antigravity 数据源」可固定为 Antigravity 或 Gemini CLI）；Gemini CLI 的访问令牌一小时就过期，应用会拿 refresh token 自己续上并写回 `~/.gemini/oauth_creds.json`。
+- **零配置** — 直接复用 ChatGPT 桌面版（Codex）、Claude Code、Grok Build、Antigravity、GitHub CLI / Copilot CLI 已有的登录；只用 Claude / Grok 网页版或 App？在设置里登录一次账号就行。没装或没登录 Antigravity 时，Antigravity 一行自动改读 Gemini CLI 的登录（「设置 → Antigravity 数据源」可固定为 Antigravity 或 Gemini CLI）；Gemini CLI 的访问令牌一小时就过期，过期后这一行会提示运行一次 `gemini`；想让应用代劳，可在「设置 → 续期 Gemini CLI 登录」里打开开关（默认关闭），打开后它会用 refresh token 续期并写回 `~/.gemini/oauth_creds.json`。
 - **实时跟着变** — 后台每 1 到 5 分钟自动重读，你在网页、App、命令行哪里用掉的额度都会同步显示。
 - **外观自己说了算** — 设置里可以把外观钉在「跟随系统 / 深色 / 浅色」上，原生窗口也跟着换；「面板透明度」40%–100% 只把面板背景调薄，文字和图标始终清晰。
 - **原生质感** — macOS 原生毛玻璃弹窗、跟随系统深浅色、点击图标弹出、失焦自动收起；Windows 上从托盘弹出，Linux（X11）上从托盘菜单打开。
@@ -142,7 +142,7 @@ xattr -cr "/Applications/AI Usage Meter.app"
 | ChatGPT（与 Codex 共用额度） | `GET chatgpt.com/backend-api/wham/usage`；读不到登录或请求失败时，改读 `~/.codex/sessions` 里最近一次会话记录的额度。窗口按时长识别（约 5 小时 / 7 天 / 30 天），不按返回顺序；`limit_reached` / `allowed: false` 时标明「额度已用尽」 | `~/.codex/auth.json`（ChatGPT 桌面版与 Codex CLI 共用，支持 `$CODEX_HOME`） | 1 分钟 |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing` | `~/.grok/auth.json`（支持 `$GROK_HOME`） | 5 分钟 |
 | Antigravity | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`（`ideType: ANTIGRAVITY`）取项目与档位，`POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` 取两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周剩余比例，读不到时退回 `:fetchAvailableModels` 的逐模型额度 | Antigravity 自己的 `state.vscdb`（macOS `~/Library/Application Support/Antigravity/User/globalStorage/`，Windows `%APPDATA%\Antigravity\…`，Linux `~/.config/Antigravity/…`），只读打开，只取未过期的访问令牌 | 5 分钟 |
-| Antigravity → Gemini CLI 备用 | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` 取档位，`:retrieveUserQuota` 取每个模型的剩余额度；令牌过期时先 `POST oauth2.googleapis.com/token` 续期再重试一次 | `~/.gemini/oauth_creds.json`（支持 `$GEMINI_HOME`） | 5 分钟 |
+| Antigravity → Gemini CLI 备用 | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` 取档位，`:retrieveUserQuota` 取每个模型的剩余额度；令牌过期时提示运行一次 `gemini`；打开「设置 → 续期 Gemini CLI 登录」后，先 `POST oauth2.googleapis.com/token` 续期再重试一次 | `~/.gemini/oauth_creds.json`（支持 `$GEMINI_HOME`） | 5 分钟 |
 | GitHub Copilot | `GET api.github.com/copilot_internal/user` | GitHub OAuth Token：`$GH_TOKEN` / `$GITHUB_TOKEN`、`gh` 的 `hosts.yml`、Copilot CLI 的 `hosts.json`，最后回退到 `gh auth token` | 5 分钟 |
 | Claude 网页账号 | `GET claude.ai/api/organizations/{org}/usage` | 应用内登录窗口的 claude.ai 会话 | 3 分钟 |
 | Grok 网页账号 | grok.com 用量页自己请求的 `GetGrokCreditsConfig` | 应用内登录窗口的 grok.com 会话 | 5 分钟 |
@@ -159,8 +159,8 @@ xattr -cr "/Applications/AI Usage Meter.app"
 ## 隐私
 
 - 凭证只在发请求的那一刻从本机读取，只发给它所属的那家服务，不落盘、不上传。
-- 只发查询用量的请求（Antigravity / Gemini CLI 用的是它们自己的 POST 查询接口），不会改动你的账号或 CLI 配置文件。Antigravity 的 `state.vscdb` 只读打开（被占用时读一份临时副本，读完即删），从不写回，也不使用其中的 refresh token——令牌过期时只提示打开一次 Antigravity。唯一会写回本机的，是 Gemini CLI 备用来源续期后 `~/.gemini/oauth_creds.json` 里的 `access_token` 和 `expiry_date` 两个字段，其余内容原样保留。
-- Gemini CLI 续期用的是 Gemini CLI 自己的 OAuth 客户端，它不属于这个项目，因此本仓库不收录：续期时从你本机已安装的 `@google/gemini-cli` 包里读取（`oauth_creds.json` 自带时就先用它自己的），也可以用 `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` 指定。找不到就只显示「请重新登录」，不会去猜。
+- 只发查询用量的请求（Antigravity / Gemini CLI 用的是它们自己的 POST 查询接口），不会改动你的账号或 CLI 配置文件。Antigravity 的 `state.vscdb` 只读打开（被占用时读一份临时副本，读完即删），从不写回，也不使用其中的 refresh token——令牌过期时只提示打开一次 Antigravity。默认不写回任何东西；只有你打开「设置 → 续期 Gemini CLI 登录」（或设置环境变量 `AI_USAGE_METER_GEMINI_RENEW=1`）后，续期才会写回 `~/.gemini/oauth_creds.json` 里的 `access_token` 和 `expiry_date` 两个字段，其余内容原样保留。
+- Gemini CLI 续期（不打开上面的开关就不会发生）用的是 Gemini CLI 自己的 OAuth 客户端，它不属于这个项目，因此本仓库不收录：续期时从你本机已安装的 `@google/gemini-cli` 包里读取（`oauth_creds.json` 自带时就先用它自己的），也可以用 `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` 指定。找不到就只显示「请重新登录」，不会去猜。
 - 用量走势只存在本应用自己的 `localStorage` 里，不经过网络。
 - 没有服务器、没有统计、没有遥测。代码就这几千行，欢迎审阅：[`crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers)、[`web.rs`](src-tauri/src/web.rs)。
 
