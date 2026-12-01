@@ -14,10 +14,40 @@ fn grok_token() -> Option<String> {
         .map(PathBuf::from)
         .or_else(|| home_dir().map(|h| h.join(".grok")))?;
     let auth = read_json_file(&dir.join("auth.json"))?;
-    // Only keys that name an access credential: a bare `token` can be
-    // anything (a refresh token, an id) and would be sent to the billing API.
-    find_string(&auth, &["access_token", "accessToken", "api_key", "apiKey"])
-    .map(str::to_string)
+    token_from_auth_json(&auth)
+}
+
+/// The sign-in token inside Grok Build's `auth.json`.
+///
+/// The file maps a scope (an issuer URL, or `xai::api_key`) to one login
+/// record whose `key` is the bearer token and whose `auth_mode` says how it
+/// was obtained (checked against xai-org/grok-build, `xai-grok-login`). An
+/// `api_key` record is a console.x.ai API key: it is not accepted by the CLI
+/// billing endpoint, so sending it only produces a 401 that no re-login
+/// fixes, and it is skipped. Of the remaining records the newest wins.
+/// Older files that name the token `access_token` / `accessToken` still work.
+fn token_from_auth_json(auth: &serde_json::Value) -> Option<String> {
+    let mut best: Option<(&str, &str)> = None; // (create_time, key)
+    if let Some(map) = auth.as_object() {
+        for (scope, rec) in map {
+            let Some(rec) = rec.as_object() else { continue };
+            let mode = rec.get("auth_mode").and_then(|m| m.as_str());
+            if scope == "xai::api_key" || mode == Some("api_key") {
+                continue;
+            }
+            let Some(key) = rec.get("key").and_then(|k| k.as_str()).filter(|k| !k.is_empty())
+            else {
+                continue;
+            };
+            let at = rec.get("create_time").and_then(|t| t.as_str()).unwrap_or("");
+            if best.map_or(true, |(b, _)| at > b) {
+                best = Some((at, key));
+            }
+        }
+    }
+    best.map(|(_, k)| k.to_string()).or_else(|| {
+        find_string(auth, &["access_token", "accessToken"]).map(str::to_string)
+    })
 }
 
 /// What the row says when Grok answered, but in a shape this app cannot read.
@@ -291,6 +321,33 @@ fn read_grok_credits(data: &[u8], now: i64) -> GrokCredits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auth_json_reads_the_login_key_not_the_api_key() {
+        let auth = json!({
+            "xai::api_key": {"key": "xai-apikey", "auth_mode": "api_key"},
+            "https://auth.x.ai": {
+                "key": "login-token", "auth_mode": "oidc",
+                "create_time": "2026-11-01T00:00:00Z", "refresh_token": "r"
+            }
+        });
+        assert_eq!(token_from_auth_json(&auth).as_deref(), Some("login-token"));
+        // Only an API key: nothing to send.
+        let only = json!({"xai::api_key": {"key": "xai-apikey", "auth_mode": "api_key"}});
+        assert_eq!(token_from_auth_json(&only), None);
+        // The newest login wins; the refresh token is never picked.
+        let two = json!({
+            "a": {"key": "old", "auth_mode": "oidc", "create_time": "2026-01-01T00:00:00Z"},
+            "b": {"key": "new", "auth_mode": "oidc", "create_time": "2026-06-01T00:00:00Z"}
+        });
+        assert_eq!(token_from_auth_json(&two).as_deref(), Some("new"));
+        // Older shape.
+        let legacy = json!({"access_token": "legacy"});
+        assert_eq!(token_from_auth_json(&legacy).as_deref(), Some("legacy"));
+        // A bare api_key field is no longer taken as a token.
+        assert_eq!(token_from_auth_json(&json!({"api_key": "k"})), None);
+    }
+
     use crate::providers::test_bytes::*;
     use serde_json::json;
 
