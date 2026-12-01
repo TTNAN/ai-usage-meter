@@ -81,9 +81,21 @@ fn json_oauth_token(v: &serde_json::Value) -> Option<String> {
         .find_map(|(_, entry)| find_string(entry, &["oauth_token"]).map(str::to_string))
 }
 
-fn copilot_token() -> Option<String> {
-    if let Some(t) = env_nonempty("GH_TOKEN").or_else(|| env_nonempty("GITHUB_TOKEN")) {
-        return Some(t);
+/// Every token source that has one, most likely first and without repeats.
+/// A source can hold a token that is valid but not for Copilot (a personal
+/// `GH_TOKEN` is the usual one), so the caller tries them in turn.
+fn copilot_tokens() -> Vec<String> {
+    let mut tokens: Vec<String> = Vec::new();
+    let mut add = |t: String| {
+        if !tokens.contains(&t) {
+            tokens.push(t);
+        }
+    };
+    if let Some(t) = env_nonempty("GH_TOKEN") {
+        add(t);
+    }
+    if let Some(t) = env_nonempty("GITHUB_TOKEN") {
+        add(t);
     }
     for path in copilot_token_paths() {
         let name = path
@@ -95,41 +107,95 @@ fn copilot_token() -> Option<String> {
                 .ok()
                 .and_then(|s| yaml_oauth_token(&s))
             {
-                return Some(t);
+                add(t);
             }
-        } else if let Some(v) = read_json_file(&path) {
-            if let Some(t) = json_oauth_token(&v) {
-                return Some(t);
-            }
+        } else if let Some(t) = read_json_file(&path).and_then(|v| json_oauth_token(&v)) {
+            add(t);
         }
     }
-    // Last resort: ask the CLI, but never wait on it for long.
-    run_with_timeout("gh", &["auth", "token"], Duration::from_secs(4))
+    // Last resort: ask the CLI, but never wait on it for long. New `gh`
+    // versions keep the token in the system keychain, so this is often the
+    // only place it is.
+    if let Some(t) = gh_cli_token() {
+        add(t);
+    }
+    tokens
 }
 
-pub fn fetch_copilot() -> ServiceStatus {
-    let base = ServiceStatus::new("copilot", COPILOT_LABEL, State::NotConnected);
-    let Some(token) = copilot_token() else {
-        return base
-            .with_note("Sign in with the GitHub CLI (run `gh auth login`) or the Copilot CLI.");
-    };
-    let v = match http_get_json(
+/// Where `gh` may live. An app started from Finder or the Start menu gets a
+/// short PATH without Homebrew, so the usual install folders are tried too.
+fn gh_candidates() -> Vec<String> {
+    let mut v = vec!["gh".to_string()];
+    for dir in [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+        "C:\\Program Files\\GitHub CLI",
+    ] {
+        let exe = if cfg!(windows) { "gh.exe" } else { "gh" };
+        let path = std::path::Path::new(dir).join(exe);
+        if path.is_file() {
+            v.push(path.to_string_lossy().into_owned());
+        }
+    }
+    v
+}
+
+fn gh_cli_token() -> Option<String> {
+    gh_candidates().into_iter().find_map(|gh| {
+        run_with_timeout(
+            &gh,
+            &["auth", "token", "--hostname", "github.com"],
+            Duration::from_secs(4),
+        )
+    })
+}
+
+/// What the row says when Copilot answered, but in a shape this app cannot
+/// read: the app is behind, not the login.
+const COPILOT_SHAPE_NOTE: &str =
+    "Copilot answered in a format this app doesn't recognise — its API has probably changed.";
+
+fn copilot_request(token: &str) -> Result<serde_json::Value, HttpError> {
+    http_get_json(
         "https://api.github.com/copilot_internal/user",
         &[
             ("Authorization", format!("Bearer {token}")),
             ("Accept", "application/json".to_string()),
             ("X-GitHub-Api-Version", "2022-11-28".to_string()),
         ],
-    ) {
-        Ok(v) => v,
-        Err(HttpError::Auth(_)) => {
+    )
+}
+
+pub fn fetch_copilot() -> ServiceStatus {
+    let base = ServiceStatus::new("copilot", COPILOT_LABEL, State::NotConnected);
+    let tokens = copilot_tokens();
+    if tokens.is_empty() {
+        return base
+            .with_note("Sign in with the GitHub CLI (run `gh auth login`) or the Copilot CLI.");
+    }
+    // A 401 only means this token is not the one: try the next source, and
+    // call the login expired only when every token was refused.
+    let mut result = None;
+    for token in &tokens {
+        match copilot_request(token) {
+            Err(HttpError::Auth(_)) => continue,
+            other => {
+                result = Some(other);
+                break;
+            }
+        }
+    }
+    let v = match result {
+        None => {
             return ServiceStatus {
                 state: State::Expired,
                 ..base
             }
             .with_note("Login expired — run `gh auth login` again.")
         }
-        Err(e) => {
+        Some(Ok(v)) => v,
+        Some(Err(e)) => {
             return ServiceStatus {
                 state: State::Unavailable,
                 ..base
@@ -154,11 +220,11 @@ pub fn fetch_copilot() -> ServiceStatus {
     let windows = parse_copilot(&v, resets_at);
     if windows.is_empty() {
         return ServiceStatus {
-            state: State::Unavailable,
+            state: State::Changed,
             plan,
             ..base
         }
-        .with_note("Copilot returned a response we don't understand yet.");
+        .with_note(COPILOT_SHAPE_NOTE);
     }
     ServiceStatus {
         state: State::Connected,
