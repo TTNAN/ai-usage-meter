@@ -3,27 +3,27 @@
 // quiet controls. The window is exactly as wide as its tiles.
 
 import {
-  store, settings, LABEL, WEB_IDS, TILE_BG, inkFor, serviceColors, hasNumbers,
+  store, settings, LABEL, WEB_IDS, TILE_BG, TILE_IMG, inkFor, serviceColors, hasNumbers,
   peakUsed, shown, headline, esc, sparkline, etaSeconds, fitWindow, invoke,
-  PREVIEW, setColor, resetColor, resetAllColors,
+  PREVIEW, setColor, resetColor, resetAllColors, windowTag, cycleWindow,
 } from "../state.js";
 import { t } from "../i18n.js";
 import { shortcutLabel, setShortcut, applyShortcut } from "../shortcut.js";
 import { visibleRows, noteReason } from "./rings.js";
-import { refresh, signIn, showView, openUrl } from "../../main.js";
+import { refresh, signIn, showView, openUrl, render } from "../../main.js";
 import { getUpdate, updateUrl } from "../update.js";
 
 // --------------------------------------------------------------- dock
 // The Dock view is the original ai-usage-meter-dock design, ported whole —
 // the same tray, the same squircles and the same four controls. The order is
-// the original's too: ChatGPT, Claude, Grok, Gemini, Copilot.
+// the original's too: ChatGPT, Claude, Grok, Antigravity, Copilot.
 
-const DOCK_ORDER = ["codex", "claude", "grok", "gemini", "copilot"];
+const DOCK_ORDER = ["codex", "claude", "grok", "antigravity", "copilot"];
 const DOCK_TILE = {
   codex: "tile-chatgpt",
   claude: "tile-claude",
   grok: "tile-grok",
-  gemini: "tile-gemini",
+  antigravity: "tile-antigravity",
   copilot: "tile-copilot",
 };
 // What a squircle's number, bar and countdown fall back to: one accent per
@@ -32,7 +32,7 @@ const DOCK_ACCENT = {
   codex: "#2f6fed",
   claude: "#ffffff",
   grok: "#a78bfa",
-  gemini: "#38bdf8",
+  antigravity: "#38bdf8",
   copilot: "#34d399",
 };
 const DOCK_PRESETS = ["#2f6fed", "#e08a6b", "#f5b04c", "#b38cff", "#34d399"];
@@ -70,9 +70,9 @@ function etaShort(secs) {
   return h ? `~${h}h${String(m).padStart(2, "0")}m` : `~${m}m`;
 }
 
-/** The mark: a masked glyph, or Gemini's own four-colour spark. */
+/** The mark: a masked glyph, or Antigravity's own full-colour arch. */
 function dockMark(id) {
-  return id === "gemini" ? `<img src="icons/gemini.svg" alt="">` : "<i></i>";
+  return TILE_IMG[id] ? `<img src="${TILE_IMG[id]}" alt="">` : "<i></i>";
 }
 
 /** Under the squircle, on the tray: the trend line and the ETA, or nothing. */
@@ -115,6 +115,9 @@ function dockCell(s) {
            : WEB_IDS.includes(s.id) ? t("dockSignIn") : t("howToConnect")
        )}</div>`;
   const trend = live ? dockTrend(s) : "";
+  // Which window the squircle's number is, on the tray under it: the tag
+  // cycles through the service's windows like the one beside a ring's row.
+  const winTag = live ? windowTag(s, "win-tag dock-tag") : "";
   // A quiet squircle is a button in all but name: give it the keyboard too.
   const a11y = live ? "" : ` role="button" tabindex="0" aria-label="${esc(s.label)} · ${esc(dockLabel(s))}"`;
   // The reason travels with the tile: hovering it says exactly what the row's
@@ -123,7 +126,7 @@ function dockCell(s) {
   const title = s.note ? ` title="${esc(s.note)}"` : "";
   return `<div class="cell${live ? "" : " off"}" data-id="${s.id}"${title}>
     <div class="tile ${DOCK_TILE[s.id]}${live ? "" : " off"}"${a11y}>${inner}</div>
-    <div class="micro"${trend ? ` title="${esc(dockTrendTitle(s))}"` : ""}>${trend}</div>
+    <div class="micro">${winTag}${trend ? `<span class="micro-trend" title="${esc(dockTrendTitle(s))}">${trend}</span>` : ""}</div>
   </div>`;
 }
 
@@ -339,6 +342,8 @@ function bindDock() {
 
   const dock = document.getElementById("dock");
   dock.addEventListener("click", (e) => {
+    const cyc = e.target.closest("[data-cycle]");
+    if (cyc) { cycleWindow(cyc.dataset.cycle); render(); return; }
     const tile = e.target.closest(".tile.off");
     if (!tile) return;
     const id = tile.closest(".cell").dataset.id;

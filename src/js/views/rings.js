@@ -4,7 +4,7 @@
 import {
   store, settings, ORDER, WEB_IDS, accent, tileGlyph, hasNumbers, peakUsed,
   shown, headline, fmtAbs, fmtReset, fmtDur, fmtAgo, esc, withCode,
-  sparkline, etaSeconds, etaText,
+  sparkline, etaSeconds, etaText, windowTag,
 } from "../state.js";
 import { getUpdate } from "../update.js";
 import { t } from "../i18n.js";
@@ -23,13 +23,23 @@ const RING_SETS = {
   5: { width: 6.8, radii: [55, 45, 35, 25, 15] },
 };
 
+/** `~2h52m` — the ETA in the width a row head can spare. */
+function etaCompact(secs) {
+  const total = Math.max(1, Math.round(secs / 60));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h ? `~${h}h${String(m).padStart(2, "0")}m` : `~${m}m`;
+}
+
 /** The row's trend: a sparkline, an ETA, or both — omitted when neither is known. */
 function trendHtml(s) {
   if (!hasNumbers(s)) return "";
   const eta = etaSeconds(s);
   const spark = sparkline(s.id);
   if (!spark && eta == null) return "";
-  const label = eta == null ? "" : `<span class="eta">${esc(etaText(eta))}</span>`;
+  // Compact (`~1h42m`, as under a Dock tile) so the window tag fits beside it;
+  // the sentence form stays in the tooltip.
+  const label = eta == null ? "" : `<span class="eta">${esc(etaCompact(eta))}</span>`;
   const title = eta == null ? t("trendTitle") : t("etaTitle")(t("etaDur")(Math.floor(Math.round(eta / 60) / 60), Math.round(eta / 60) % 60));
   return `<span class="trend" title="${esc(title)}">${spark}${label}</span>`;
 }
@@ -161,33 +171,41 @@ function serviceRow(s) {
   const cls = ["svc", s.id];
   if (!live) cls.push("muted");
   if (left != null && left <= 15) cls.push("low");
-  if (left != null && left <= 2) cls.push("out");
+  if ((left != null && left <= 2) || (live && s.limitReached)) cls.push("out");
 
   const value = live
     ? `<div class="svc-value"><strong>${shown(used).toFixed(0)}%</strong><span>${esc(t(settings.mode === "used" ? "used" : "left"))}</span></div>`
     : "";
   const plan = s.plan ? `<span class="plan">${esc(s.plan)}</span>` : "";
   const trend = live ? trendHtml(s) : "";
+  const tag = live ? windowTag(s) : "";
+  const main = live ? headline(s) : null;
 
   let body = "";
   if (live) {
     body = `<div class="windows">${s.windows
       .map((w) => {
         const frac = shown(w.usedPercent) / 100;
-        return `<div class="win" title="${esc(fmtAbs(w.resetsAt))}">
+        // The window the number above is about reads a shade stronger.
+        const cur = s.windows.length > 1 && w === main ? " shown" : "";
+        return `<div class="win${cur}" title="${esc(fmtAbs(w.resetsAt))}">
           <span class="win-label">${esc(t("win")[w.kind] || w.kind)}</span>
           <span class="bar"><i style="transform:scaleX(0)" data-frac="${frac}"></i></span>
           <span class="win-reset" data-reset="${w.resetsAt ?? ""}">${esc(fmtReset(w.resetsAt))}</span>
         </div>`;
       })
       .join("")}</div>`;
+    if (s.limitReached)
+      body += `<div class="svc-msg"><span class="dot warn"></span><span class="stale-tag">${esc(t("limitReached"))}</span></div>`;
     if (s.stale) body += `<div class="svc-msg"><span class="dot warn"></span><span class="stale-tag">${esc(t("stale"))}</span></div>`;
     else if (s.source === "session")
       body += `<div class="svc-msg"><span class="dot"></span><span data-ago="${s.fetchedAt}">${esc(t("fromSession")(fmtAgo(s.fetchedAt)))}</span></div>`;
+    else if (s.source === "gemini_cli")
+      body += `<div class="svc-msg"><span class="dot"></span><span>${esc(t("fromGeminiCli"))}</span></div>`;
   } else {
     const msg =
       s.state === "expired" && s.source === "web" ? t("webExpired")
-      : s.state === "expired" ? t("expired")(s.id)
+      : s.state === "expired" ? t("expired")(s.id, s.source)
       : s.state === "changed" ? t("apiChanged")(s.label)
       : s.state === "unavailable" ? unavailableMsg(s)
       : t("notConnected")(s.id);
@@ -205,7 +223,7 @@ function serviceRow(s) {
   return `<li class="${cls.join(" ")}" style="--accent: ${accent(s.id)}">
     <div class="svc-head">
       <span class="tile ${s.id}">${tileGlyph(s.id)}</span>
-      <span class="svc-name">${esc(s.label)}</span>${plan}${trend}${value}
+      <span class="svc-name"${s.id === "codex" ? ` title="${esc(t("codexShared"))}"` : ""}>${esc(s.label)}</span>${plan}${trend}${tag}${value}
     </div>${body}</li>`;
 }
 

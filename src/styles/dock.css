@@ -32,7 +32,7 @@ html .panel[data-view="dock"]:not(.settings-open) {
   --dock-micro-codex: #6e9bff;
   --dock-micro-claude: #e08a6b;
   --dock-micro-grok: #a78bfa;
-  --dock-micro-gemini: #38bdf8;
+  --dock-micro-antigravity: #38bdf8;
   --dock-micro-copilot: #34d399;
   --dock-cb-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 24px rgba(0, 0, 0, 0.35);
 
@@ -71,7 +71,7 @@ html .panel[data-view="dock"]:not(.settings-open) {
     --dock-micro-codex: #3d74f0;
     --dock-micro-claude: #c2623f;
     --dock-micro-grok: #7c4dff;
-    --dock-micro-gemini: #0e93a2;
+    --dock-micro-antigravity: #0e93a2;
     --dock-micro-copilot: #2f9e51;
     --dock-cb-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 24px rgba(24, 24, 40, 0.10);
   }
@@ -98,7 +98,7 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
   --dock-micro-codex: #3d74f0;
   --dock-micro-claude: #c2623f;
   --dock-micro-grok: #7c4dff;
-  --dock-micro-gemini: #0e93a2;
+  --dock-micro-antigravity: #0e93a2;
   --dock-micro-copilot: #2f9e51;
   --dock-cb-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 24px rgba(24, 24, 40, 0.10);
 }
@@ -170,7 +170,7 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
 .view-dock .tile-chatgpt { background: #ffffff; }
 .view-dock .tile-claude { background: #d97757; }
 .view-dock .tile-grok { background: #0d0d10; box-shadow: var(--dock-tile-shadow), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
-.view-dock .tile-gemini { background: #eff3fd; box-shadow: var(--dock-tile-shadow), inset 0 0 0 0.5px rgba(0, 0, 0, 0.10); }
+.view-dock .tile-antigravity { background: #eff3fd; box-shadow: var(--dock-tile-shadow), inset 0 0 0 0.5px rgba(0, 0, 0, 0.10); }
 .view-dock .tile-copilot { background: #17252a; box-shadow: var(--dock-tile-shadow), inset 0 0 0 0.5px rgba(255, 255, 255, 0.10); }
 
 .view-dock .mark { margin-top: 12px; width: 38px; height: 38px; display: grid; place-items: center; }
@@ -209,7 +209,7 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
 .view-dock .tile-chatgpt .num, .view-dock .tile-chatgpt .pct-sign, .view-dock .tile-chatgpt .tag-mode { color: #2f6fed; }
 .view-dock .tile-claude .num, .view-dock .tile-claude .pct-sign, .view-dock .tile-claude .tag-mode { color: #ffffff; }
 .view-dock .tile-grok .num, .view-dock .tile-grok .pct-sign, .view-dock .tile-grok .tag-mode { color: #ffffff; }
-.view-dock .tile-gemini .num, .view-dock .tile-gemini .pct-sign, .view-dock .tile-gemini .tag-mode { color: #1b2559; }
+.view-dock .tile-antigravity .num, .view-dock .tile-antigravity .pct-sign, .view-dock .tile-antigravity .tag-mode { color: #1b2559; }
 .view-dock .tile-copilot .num, .view-dock .tile-copilot .pct-sign, .view-dock .tile-copilot .tag-mode { color: #f2f7f5; }
 
 .view-dock .bar {
@@ -218,13 +218,13 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
 .view-dock .tile-chatgpt .bar { background: rgba(47, 111, 237, 0.18); }
 .view-dock .tile-claude .bar { background: rgba(255, 255, 255, 0.25); }
 .view-dock .tile-grok .bar { background: rgba(255, 255, 255, 0.16); }
-.view-dock .tile-gemini .bar { background: rgba(27, 37, 89, 0.14); }
+.view-dock .tile-antigravity .bar { background: rgba(27, 37, 89, 0.14); }
 .view-dock .tile-copilot .bar { background: rgba(52, 211, 153, 0.2); }
 .view-dock .bar > i { display: block; height: 100%; border-radius: 2px; transition: width 0.8s var(--ease); }
 .view-dock .tile-chatgpt .bar i { background: #2f6fed; }
 .view-dock .tile-claude .bar i { background: #ffffff; }
 .view-dock .tile-grok .bar i { background: #a78bfa; }
-.view-dock .tile-gemini .bar i { background: #3186ff; }
+.view-dock .tile-antigravity .bar i { background: #3186ff; }
 .view-dock .tile-copilot .bar i { background: #34d399; }
 
 .view-dock .reset {
@@ -238,7 +238,7 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
 .view-dock .reset.long { font-size: 10.5px; letter-spacing: -0.02em; }
 .view-dock .tile-chatgpt .reset { color: #2f6fed; }
 .view-dock .tile-claude .reset, .view-dock .tile-grok .reset { color: rgba(255, 255, 255, 0.85); }
-.view-dock .tile-gemini .reset { color: #33488f; }
+.view-dock .tile-antigravity .reset { color: #33488f; }
 .view-dock .tile-copilot .reset { color: #6ee7b7; }
 
 /* The trend under each squircle, on the tray: a 30×8 line and the ETA, the
@@ -249,6 +249,18 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
   opacity: 0.72;
 }
 .view-dock .micro .spark { flex: none; }
+.view-dock .micro-trend { display: flex; align-items: center; gap: 4px; }
+/* The squircle's window tag, on the tray under it. */
+.view-dock .dock-tag {
+  flex: none; padding: 0 5px; border: 0; border-radius: 99px; margin: 0;
+  font-family: "Inter Dock", -apple-system, "Segoe UI", sans-serif;
+  font-size: 8.5px; font-weight: 700; letter-spacing: 0.01em; line-height: 10px;
+  white-space: nowrap; cursor: pointer; color: inherit;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.view-dock .dock-tag.pinned { box-shadow: inset 0 0 0 0.8px currentColor; }
+.view-dock .dock-tag.static { cursor: default; background: transparent; padding: 0 2px; }
+.view-dock .dock-tag:focus-visible { outline: 1.5px solid currentColor; outline-offset: 1px; }
 .view-dock .micro .spark polyline {
   fill: none; stroke: currentColor; stroke-width: 1.1; opacity: 1;
   stroke-linecap: round; stroke-linejoin: round;
@@ -261,7 +273,7 @@ html[data-theme="light"] .panel[data-view="dock"]:not(.settings-open) {
 .view-dock .cell[data-id="codex"] .micro { color: var(--dock-micro-codex); }
 .view-dock .cell[data-id="claude"] .micro { color: var(--dock-micro-claude); }
 .view-dock .cell[data-id="grok"] .micro { color: var(--dock-micro-grok); }
-.view-dock .cell[data-id="gemini"] .micro { color: var(--dock-micro-gemini); }
+.view-dock .cell[data-id="antigravity"] .micro { color: var(--dock-micro-antigravity); }
 .view-dock .cell[data-id="copilot"] .micro { color: var(--dock-micro-copilot); }
 
 /* A service with no numbers keeps its place: the mark faded, "--" where the

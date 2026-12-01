@@ -60,18 +60,25 @@ pub(crate) fn on_wayland() -> bool {
 
 // ----------------------------------------------------------------- tray
 
-pub(crate) fn left_percent(s: &ServiceStatus) -> Option<f64> {
+/// What is left in the window the user picked for this service in the app
+/// (by default the binding one — least left), as the row and the dock show it.
+pub(crate) fn left_percent(s: &ServiceStatus, picks: &WindowPicks) -> Option<f64> {
     if s.has_numbers() {
-        s.peak_used().map(|u| (100.0 - u).max(0.0))
+        s.binding_window(picks.get(s.id).map(String::as_str))
+            .map(|w| (100.0 - w.used_percent).max(0.0))
     } else {
         None
     }
 }
 
-pub(crate) fn tooltip(status: &[ServiceStatus]) -> String {
+/// Service id → the window `kind` pinned in the app ("auto" or absent: the
+/// binding window).
+pub(crate) type WindowPicks = std::collections::HashMap<String, String>;
+
+pub(crate) fn tooltip(status: &[ServiceStatus], picks: &WindowPicks) -> String {
     let mut lines = vec!["AI Usage Meter".to_string()];
     for s in status {
-        lines.push(match (s.state, left_percent(s)) {
+        lines.push(match (s.state, left_percent(s, picks)) {
             (SvcState::Connected, Some(l)) => format!("{}  {:.0}% left", s.label, l),
             (SvcState::Mock, Some(l)) => format!("{}  {:.0}% left (demo)", s.label, l),
             (SvcState::NotConnected, _) => format!("{}  not connected", s.label),
@@ -89,12 +96,16 @@ pub(crate) fn update_tray(app: &AppHandle, status: &[ServiceStatus]) {
     };
     // Three bars for the three services closest to running out; see
     // `tray_icon::pick_slots`.
+    let picks = lock(&app.state::<AppState>().window_picks).clone();
     let items: Vec<(&'static str, Option<f64>)> = providers::IDS
         .iter()
         .map(|id| {
             (
                 *id,
-                status.iter().find(|s| s.id == *id).and_then(left_percent),
+                status
+                    .iter()
+                    .find(|s| s.id == *id)
+                    .and_then(|s| left_percent(s, &picks)),
             )
         })
         .collect();
@@ -112,7 +123,7 @@ pub(crate) fn update_tray(app: &AppHandle, status: &[ServiceStatus]) {
     )));
     #[cfg(target_os = "macos")]
     let _ = tray.set_icon_as_template(true);
-    let _ = tray.set_tooltip(Some(tooltip(status)));
+    let _ = tray.set_tooltip(Some(tooltip(status, &picks)));
 
     #[cfg(target_os = "macos")]
     {

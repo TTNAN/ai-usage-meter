@@ -4,7 +4,7 @@
 
 # AI Usage Meter
 
-**Your Claude, ChatGPT (Codex), Grok, Gemini and GitHub Copilot limits — live in the menu bar or system tray.**
+**Your Claude, ChatGPT (shared with Codex), Grok, Antigravity and GitHub Copilot limits — live in the menu bar or system tray.**
 
 One app, two shapes: the **rings popover** for the full picture, the **dock panel** that puts all five services and their reset times in one place — switch anytime, with the same settings and colours on both.
 
@@ -31,16 +31,17 @@ Tired of hitting "usage limit reached" mid-task? AI Usage Meter puts every 5-hou
 
 ## Highlights
 
-- **Two shapes, one app** — two pill switches sit side by side above the dock, **Used / Left** and **Rings / Dock**, and either view is one click away. The rings popover spreads every window out; the dock panel is the original dock design — five brand-coloured squircles (ChatGPT white, Claude terracotta, Grok obsidian, Gemini pale, Copilot deep slate) rising a little out of one dark tray, one per service: the official mark, `37 % used`, a hairline bar and `3h 08m to reset`, with a 30×8 trend line and its `~2h52m` ETA under each tile. The names sit under the tray, then a row of `• ChatGPT · Connected` chips and four quiet buttons — `Colors / Edge / Refresh / Quit`; Colors opens the service-colour drawer right there and the window grows to fit it. 788 px wide with five services, narrowing as services drop out ([496 px with three](docs/dock-fewer.png)), with the same settings and colours on both views.
+- **Two shapes, one app** — two pill switches sit side by side above the dock, **Used / Left** and **Rings / Dock**, and either view is one click away. The rings popover spreads every window out; the dock panel is the original dock design — five brand-coloured squircles (ChatGPT white, Claude terracotta, Grok obsidian, Antigravity pale, Copilot deep slate) rising a little out of one dark tray, one per service: the official mark, `37 % used`, a hairline bar and `3h 08m to reset`, with a tag naming the tile's window (`5h`, `week`, `Claude/GPT · 5h`), a 30×8 trend line and its `~2h52m` ETA under each tile. The names sit under the tray, then a row of `• ChatGPT · Connected` chips and four quiet buttons — `Colors / Edge / Refresh / Quit`; Colors opens the service-colour drawer right there and the window grows to fit it. 788 px wide with five services, narrowing as services drop out ([496 px with three](docs/dock-fewer.png)), with the same settings and colours on both views.
 - **See the tightest limit first** — concentric rings and one big number tell you which quota runs out first and when it resets. Connect three services and you get the classic three rings; connect four or five and the gauge adds rings and thins the stroke, so no service is left out.
 - **The icon is the gauge** — three tiny battery bars show the three tightest services (three is what actually reads at 16 px); on macOS you can show the percentage right next to it.
-- **Every window, not just one** — Claude 5-hour / weekly (plus separate Opus and Sonnet limits), Codex 5-hour / weekly in ChatGPT, Grok's billing period, Gemini's Pro / Flash allowances, Copilot's premium requests and chat, each with its own countdown.
+- **Every window, not just one** — Claude 5-hour / weekly (plus separate Opus and Sonnet limits), the 5-hour / weekly windows of the allowance ChatGPT and Codex share (weekly only on Pro), Grok's billing period, Antigravity's two pools (Gemini models, Claude/GPT models) with a 5-hour and a weekly window each, Copilot's premium requests and chat, each with its own countdown.
+- **The tightest window by default — one click to switch** — each service's ring, number, dock tile and menu-bar bar show the window with the least left, with a small tag saying which (`5h`, `week`, and the pool for Antigravity, e.g. `Claude/GPT · 5h`). Click the tag to cycle Auto (tightest) → 5h → week → … → Auto; the choice is remembered per service. A service with a single window gets a plain tag. Low-quota alerts still watch every window on its own.
 - **See where a number is going** — every row keeps a short local history and draws it as a 36×12 sparkline; at the recent rate it estimates "~1h 42m left", but only when that actually lands before the reset. A quiet service adds nothing.
 - **Warned before the wall** — a native notification when a service drops to 15 % left, and one more when it goes under 5 %; each step is announced once per reset window, and "Low-quota alerts" in Settings turns the whole thing off. The alert speaks the interface language (English or Chinese).
 - **One global shortcut** — `⌘⇧U` / `Ctrl+Shift+U` brings the popover up, or puts it away, from any app. Settings can switch it to `⌘⇧A`, record any combination of its own (press Custom, then the keys — `Esc` cancels), or turn it off, and says so plainly when another app already owns the combination.
-- **A quiet update check** — at most one silent GitHub Releases request a day (8s timeout; a failure counts as no news). When a newer release exists, a small "v0.8.0 available" pill appears beside the footer version in both views and opens the release page; Settings has a "Check for updates" button for an on-demand answer; and when an API has moved and a fix is already out, that row points straight at it.
+- **A quiet update check** — at most one silent GitHub Releases request a day (8s timeout; a failure counts as no news). When a newer release exists, a small "v0.9.1 available" pill appears beside the footer version in both views and opens the release page; Settings has a "Check for updates" button for an on-demand answer; and when an API has moved and a fix is already out, that row points straight at it.
 - **Plan aware** — picks up Max, Pro, Plus, SuperGrok, Ultra, Individual and friends.
-- **Zero setup** — reuses the logins of the ChatGPT desktop app (Codex), Claude Code, Grok Build, Gemini CLI / Antigravity and the GitHub CLI / Copilot CLI. Only use Claude or Grok on the web or in their apps? Sign in once in Settings. Gemini's access token expires after an hour: the app renews it with the refresh token and writes it back to `~/.gemini/oauth_creds.json`, so you never have to run `gemini` again.
+- **Zero setup** — reuses the logins of the ChatGPT desktop app (Codex), Claude Code, Grok Build, Antigravity and the GitHub CLI / Copilot CLI. Only use Claude or Grok on the web or in their apps? Sign in once in Settings. Without Antigravity installed or signed in, the Antigravity row reads your Gemini CLI login instead (Settings → Antigravity data pins either source). Gemini CLI's access token expires after an hour: the app renews it with the refresh token and writes it back to `~/.gemini/oauth_creds.json`, so you never have to run `gemini` again.
 - **Live** — re-reads every 1 to 5 minutes in the background, so usage from the web, the apps or the CLI shows up as it happens.
 - **Appearance on your terms** — Settings pins the face to Auto / Dark / Light (the native window follows too), and Panel opacity runs 40 %–100 %: only the surfaces thin out, the text and icons stay sharp.
 - **Feels native** — real macOS popover material, follows light and dark mode, opens from the icon and tucks away when you click elsewhere; a tray flyout on Windows, the tray menu on Linux (X11).
@@ -90,7 +91,7 @@ Real screenshots, demo data — click any of them for the full size.
 
 ## Install
 
-Grab the latest from [Releases](https://github.com/TTNAN/ai-usage-meter/releases/latest) — [v0.8.1](https://github.com/TTNAN/ai-usage-meter/releases/tag/v0.8.1) today, with the macOS `.dmg`, the Windows `.exe` and `.msi`, and the Linux `.deb` and `.AppImage`:
+Grab the latest from [Releases](https://github.com/TTNAN/ai-usage-meter/releases/latest) — [v0.9.0](https://github.com/TTNAN/ai-usage-meter/releases/tag/v0.9.0) today, with the macOS `.dmg`, the Windows `.exe` and `.msi`, and the Linux `.deb` and `.AppImage`:
 
 | Platform | File | Notes |
 | --- | --- | --- |
@@ -105,21 +106,21 @@ xattr -cr "/Applications/AI Usage Meter.app"
 > [!TIP]
 > The app is not notarised yet, so if macOS blocks the first launch, right-click → Open (or run the command above) once and it opens normally from then on.
 >
-> Linux: install the `.deb` with `sudo apt install ./AI.Usage.Meter_0.8.1_amd64.deb`, or `chmod +x` the `.AppImage` and run it (AppImage needs FUSE, or use `--appimage-extract-and-run`). A Wayland session grants no global shortcut and lets no app place its own window, so neither the shortcut nor edge tucking is available there — Settings says so.
+> Linux: install the `.deb` with `sudo apt install ./AI.Usage.Meter_0.9.0_amd64.deb`, or `chmod +x` the `.AppImage` and run it (AppImage needs FUSE, or use `--appimage-extract-and-run`). A Wayland session grants no global shortcut and lets no app place its own window, so neither the shortcut nor edge tucking is available there — Settings says so.
 
 Then sign in to whichever tools you use (the rest just show "Not connected"):
 
 | Service | Easiest | Also works |
 | --- | --- | --- |
 | Claude | Click "Sign in" on the Claude row (or Settings → Claude account) and sign in to claude.ai | Picked up automatically if [Claude Code](https://docs.anthropic.com/en/docs/claude-code) is signed in |
-| ChatGPT (Codex quota) | Open Codex in the [ChatGPT desktop app](https://openai.com/chatgpt/download/) and sign in | [Codex CLI](https://github.com/openai/codex) `codex login` |
+| ChatGPT (shared with Codex) | Open Codex in the [ChatGPT desktop app](https://openai.com/chatgpt/download/) and sign in | [Codex CLI](https://github.com/openai/codex) `codex login` |
 | Grok | Click "Sign in" on the Grok row (or Settings → Grok account) and sign in to grok.com | Picked up automatically if [Grok Build](https://docs.x.ai/build/overview) is signed in |
-| Gemini | Sign in to [Gemini CLI](https://github.com/google-gemini/gemini-cli) once (run `gemini`) | An account already signed in to Google Antigravity works too |
+| Antigravity | Open [Google Antigravity](https://antigravity.google/) and sign in with your Google account | Without Antigravity installed or signed in, your [Gemini CLI](https://github.com/google-gemini/gemini-cli) login is read instead (run `gemini` once); Settings can pin the source |
 | GitHub Copilot | Run `gh auth login` (GitHub CLI) | Picked up automatically if you've signed in with the Copilot CLI |
 
 > Claude on the web, desktop, mobile and Claude Code share one usage pool, and Grok's web app, mobile apps and Grok Build share one weekly pool, so any of them shows the same number. If Google sign-in is blocked in the sign-in window, use email instead.
 >
-> Gemini signed in with an API key or Vertex AI has no quota endpoint; the row says so and points at a Google-account sign-in. Copilot reads the Copilot subscription on your GitHub account (individual or business), and says so when the subscription has ended.
+> On the Gemini CLI fallback, a Gemini CLI signed in with an API key or Vertex AI has no quota endpoint; the row says so and points at a Google-account sign-in. Copilot reads the Copilot subscription on your GitHub account (individual or business), and says so when the subscription has ended.
 
 ## Shortcuts
 
@@ -138,9 +139,10 @@ None of these services offers a public "subscription quota" API, so AI Usage Met
 | Service | Endpoint | Credential | Polling |
 | --- | --- | --- | --- |
 | Claude | `GET api.anthropic.com/api/oauth/usage` | macOS Keychain `Claude Code-credentials`, or `~/.claude/.credentials.json` | 5 min |
-| ChatGPT (Codex) | `GET chatgpt.com/backend-api/wham/usage`; if no login is readable or the request fails, the limits recorded in your newest session under `~/.codex/sessions` | `~/.codex/auth.json` (shared by the ChatGPT app and Codex CLI, `$CODEX_HOME` respected) | 1 min |
+| ChatGPT (shared with Codex) | `GET chatgpt.com/backend-api/wham/usage`; if no login is readable or the request fails, the limits recorded in your newest session under `~/.codex/sessions`. Windows are named by their length (≈5 hours / 7 days / 30 days), not their position; `limit_reached` / `allowed: false` shows as "Limit reached" | `~/.codex/auth.json` (shared by the ChatGPT app and Codex CLI, `$CODEX_HOME` respected) | 1 min |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing` | `~/.grok/auth.json` (`$GROK_HOME` respected) | 5 min |
-| Gemini | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` for the plan, `:retrieveUserQuota` for each model's remaining allowance; an expired token is renewed with `POST oauth2.googleapis.com/token` and the call retried once | `~/.gemini/oauth_creds.json` (`$GEMINI_HOME` respected, shared by Gemini CLI and Antigravity) | 5 min |
+| Antigravity | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` (`ideType: ANTIGRAVITY`) for the project and plan, `POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` for the remaining fraction of both pools (Gemini models, Claude/GPT models), 5-hour and weekly; `:fetchAvailableModels` (per model) when the summary can't be read | Antigravity's own `state.vscdb` (macOS `~/Library/Application Support/Antigravity/User/globalStorage/`, Windows `%APPDATA%\Antigravity\…`, Linux `~/.config/Antigravity/…`), opened read-only; only an unexpired access token is used | 5 min |
+| Antigravity → Gemini CLI fallback | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` for the plan, `:retrieveUserQuota` for each model's remaining allowance; an expired token is renewed with `POST oauth2.googleapis.com/token` and the call retried once | `~/.gemini/oauth_creds.json` (`$GEMINI_HOME` respected) | 5 min |
 | GitHub Copilot | `GET api.github.com/copilot_internal/user` | GitHub OAuth token: `$GH_TOKEN` / `$GITHUB_TOKEN`, `gh`'s `hosts.yml`, the Copilot CLI's `hosts.json`, falling back to `gh auth token` | 5 min |
 | Claude web account | `GET claude.ai/api/organizations/{org}/usage` | the claude.ai session from the in-app sign-in window | 3 min |
 | Grok web account | the `GetGrokCreditsConfig` call grok.com's own usage page makes | the grok.com session from the in-app sign-in window | 5 min |
@@ -148,15 +150,17 @@ None of these services offers a public "subscription quota" API, so AI Usage Met
 Web-account requests run in a hidden window, on the service's own page (just like opening its usage page in a browser), and the result is handed back to the app. Session cookies stay in the app's own browser storage: never read out, copied or sent anywhere else. Click "Signed in" in Settings to sign out and clear them.
 
 > [!NOTE]
-> Since July 2026 the Codex app is part of the ChatGPT desktop app, so the row is called ChatGPT. It shows your **Codex** quota, not ChatGPT chat limits; they are counted separately.
+> Since July 2026 the Codex app is part of the ChatGPT desktop app, so the row is called ChatGPT. Per the OpenAI Help Center (article 20001625), from December 2026 Plus, Pro and Business plans **share one token-measured allowance across ChatGPT and Codex** (Instant chat doesn't count), and this row is that shared allowance. OpenAI publishes percentages only, no token totals, so that is all this row shows.
+>
+> The Antigravity row reads the two pools on Antigravity's own Model Quota screen, through endpoints that are just as unofficial and were implemented from other open-source projects' reverse-engineering notes. A window that comes back without a remaining fraction is left out — never shown as full or as used up.
 >
 > For Claude and Grok, both a CLI login and a web account work. With both, the CLI is used first and the web account fills in when it can't answer.
 
 ## Privacy
 
 - Credentials are read at request time and sent only to the service they belong to. Never stored, never uploaded.
-- Usage queries only (Gemini's are two POST queries the official CLI makes too). Your accounts and CLI config files are never modified. The one thing written back is `access_token` and `expiry_date` in `~/.gemini/oauth_creds.json` after a token renewal; every other field is left as it was.
-- Gemini renewals use Gemini CLI's own OAuth client. It belongs to the CLI, not to this project, so this repository does not carry it: the pair is read from the `@google/gemini-cli` package installed on your machine (or from `oauth_creds.json` when it names one), and `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` override it. When neither is found the row asks you to sign in again instead of guessing.
+- Usage queries only (Antigravity's and Gemini CLI's are POST queries those apps make themselves). Your accounts and CLI config files are never modified. Antigravity's `state.vscdb` is opened read-only (a temporary copy is read and deleted when the file is busy), never written, and its refresh token is never used — an expired token just asks you to open Antigravity once. The one thing written back is `access_token` and `expiry_date` in `~/.gemini/oauth_creds.json` after a Gemini CLI fallback renewal; every other field is left as it was.
+- Gemini CLI renewals use Gemini CLI's own OAuth client. It belongs to the CLI, not to this project, so this repository does not carry it: the pair is read from the `@google/gemini-cli` package installed on your machine (or from `oauth_creds.json` when it names one), and `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` override it. When neither is found the row asks you to sign in again instead of guessing.
 - The usage trend lives in this app's own `localStorage` and never touches the network.
 - No servers, no analytics, no telemetry. A few thousand lines — read [`crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers) and [`web.rs`](src-tauri/src/web.rs).
 
@@ -214,7 +218,8 @@ Want another service (Cursor, Windsurf…)? Open an [issue](https://github.com/T
 ## Roadmap
 
 - [x] Notifications when a limit is about to run out
-- [x] More services: Gemini CLI / Antigravity, GitHub Copilot
+- [x] More services: Gemini CLI, GitHub Copilot
+- [x] The Gemini row becomes Antigravity (Gemini CLI as its fallback source); a clickable window tag per service; ChatGPT windows named by length (0.9.0)
 - [x] Usage trend sparkline and a burn-rate ETA
 - [x] A global shortcut (`⌘⇧U` / `Ctrl+Shift+U`, or one you record)
 - [x] The Dock edition folded into one app: rings and dock views (0.7.0)
@@ -241,4 +246,4 @@ If this project saved you some time, a coffee is always appreciated. ☕
 
 ## License and trademarks
 
-[MIT](./LICENSE). Claude is a trademark of Anthropic; OpenAI / ChatGPT / Codex are trademarks of OpenAI; Grok / xAI are trademarks of xAI; Gemini / Google are trademarks of Google; GitHub Copilot is a trademark of GitHub. Brand marks only identify each service and imply no endorsement: Gemini uses Google's official four-colour spark (Wikimedia Commons `Google_Gemini_icon_2025.svg`), Copilot uses `copilot-24.svg` from GitHub's Primer Octicons, and the rest are listed in the icon notes. Screenshots use demo data.
+[MIT](./LICENSE). Claude is a trademark of Anthropic; OpenAI / ChatGPT / Codex are trademarks of OpenAI; Grok / xAI are trademarks of xAI; Antigravity / Gemini / Google are trademarks of Google; GitHub Copilot is a trademark of GitHub. Brand marks only identify each service and imply no endorsement: Antigravity uses Google's official full-colour icon (antigravity.google press assets, `antigravity-icon__full-color.svg`), Copilot uses `copilot-24.svg` from GitHub's Primer Octicons, and the rest are listed in the icon notes. Screenshots use demo data.

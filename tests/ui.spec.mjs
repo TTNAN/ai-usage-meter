@@ -591,3 +591,59 @@ test.describe("panel opacity", () => {
     expect(await alpha(page)).toBe("1");
   });
 });
+
+test.describe("the window tag picks which window a service shows", () => {
+  test("rings: Auto shows the tightest pool window, a click cycles and persists", async ({ page }) => {
+    await page.goto(url("/?instant"));
+    await page.waitForTimeout(400);
+    const row = page.locator(".svc.antigravity");
+    const tag = row.locator(".win-tag");
+    // Demo Antigravity: Claude/GPT 5h is the tightest of its four windows.
+    await expect(tag).toHaveText("Claude/GPT · 5h");
+    await expect(tag).not.toHaveClass(/pinned/);
+    await expect(row.locator(".svc-value strong")).toHaveText("42%");
+    await expect(row.locator(".win")).toHaveCount(4);
+    await tag.click();
+    await expect(row.locator(".win-tag")).toHaveText("Gemini · 5h");
+    await expect(row.locator(".win-tag")).toHaveClass(/pinned/);
+    await expect(row.locator(".svc-value strong")).toHaveText("66%");
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("windowPick")))).toEqual({
+      antigravity: "ag_gemini_5h",
+    });
+    // …then each window in turn, and back to Auto.
+    for (const label of ["Gemini · week", "Claude/GPT · 5h", "Claude/GPT · week"]) {
+      await row.locator(".win-tag").click();
+      await expect(row.locator(".win-tag")).toHaveText(label);
+    }
+    await row.locator(".win-tag").click();
+    await expect(row.locator(".win-tag")).not.toHaveClass(/pinned/);
+    await expect(row.locator(".win-tag")).toHaveText("Claude/GPT · 5h");
+    // A one-window service has a static tag that is not a button.
+    await expect(page.locator(".svc.grok .win-tag.static")).toHaveText("week");
+  });
+
+  test("dock: the tag under a squircle cycles too, in Chinese", async ({ page }) => {
+    await page.goto(url("/?instant&lang=zh"));
+    await page.waitForTimeout(300);
+    await page.click('.bottom .view-seg [data-view="dock"]');
+    await page.waitForTimeout(300);
+    const cell = page.locator('#dock .cell[data-id="codex"]');
+    await expect(cell.locator(".dock-tag")).toHaveText("5h");
+    await cell.locator(".dock-tag").click();
+    await expect(cell.locator(".dock-tag")).toHaveText("5h");
+    await expect(cell.locator(".dock-tag")).toHaveClass(/pinned/);
+    await cell.locator(".dock-tag").click();
+    await expect(cell.locator(".dock-tag")).toHaveText("周");
+    await expect(cell.locator(".num")).toHaveText("82");
+  });
+
+  test("settings offers the Antigravity data source", async ({ page }) => {
+    await page.goto(url("/?view=settings"));
+    await page.waitForTimeout(300);
+    const seg = page.locator('.seg[data-setting="agSource"]');
+    await expect(seg.locator("button.on")).toHaveAttribute("data-value", "auto");
+    await seg.locator('[data-value="gemini_cli"]').click();
+    await expect(seg.locator("button.on")).toHaveAttribute("data-value", "gemini_cli");
+    expect(await page.evaluate(() => localStorage.getItem("agSource"))).toBe("gemini_cli");
+  });
+});

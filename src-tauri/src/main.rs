@@ -1,5 +1,5 @@
 //! AI Usage Meter — a menu-bar (macOS) / system-tray (Windows, Linux) app that
-//! shows how much Claude, ChatGPT (Codex), Grok, Gemini and GitHub Copilot
+//! shows how much Claude, ChatGPT (Codex), Grok, Antigravity and GitHub Copilot
 //! quota you have left. One window, two shapes: the rings popover (372 px, every
 //! window and countdown in a row) and the dock panel (five brand squircles on one
 //! tray, as wide as its tiles), switched in the UI and sized from there.
@@ -90,6 +90,9 @@ pub(crate) struct AppState {
     /// Accent colours picked in Settings, for the Windows / Linux tray bars.
     /// (macOS tints its own template image instead.)
     pub(crate) custom_colors: Mutex<tray_icon::CustomColors>,
+    /// The window each service's ring, row, dock tile and tray bar show, as
+    /// picked by tapping its window tag (absent / "auto": the binding one).
+    pub(crate) window_picks: Mutex<window::WindowPicks>,
     /// Which screen edge the window is tucked against (`None` = a plain tray
     /// popover that just hides on blur).
     pub(crate) edge_dock: Mutex<edge::Dock>,
@@ -355,6 +358,8 @@ fn main() {
             get_global_shortcut,
             set_global_shortcut,
             set_custom_colors,
+            set_window_picks,
+            set_antigravity_source,
             set_edge_enabled,
             edge_state,
             expand_docked,

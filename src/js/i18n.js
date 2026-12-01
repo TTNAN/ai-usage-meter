@@ -79,25 +79,54 @@ const STRINGS = {
     noneTitle: "Nothing connected",
     noneNum: "Sign in to start",
     noneLine:
-      "Sign in to Claude or Grok here, or use Claude Code, Codex, Grok Build, Gemini CLI or GitHub Copilot — then it just works.",
+      "Sign in to Claude or Grok here, or use Claude Code, Codex, Grok Build, Antigravity or GitHub Copilot — then it just works.",
     loading: "Reading your quotas…",
     win: {
       session: "5-hour",
       weekly: "Weekly",
       weekly_opus: "Opus",
       weekly_sonnet: "Sonnet",
-      gemini_pro: "Pro",
-      gemini_flash: "Flash",
+      monthly: "Monthly",
+      ag_gemini_5h: "Gemini · 5-hour",
+      ag_gemini_weekly: "Gemini · Weekly",
+      ag_3p_5h: "Claude/GPT · 5-hour",
+      ag_3p_weekly: "Claude/GPT · Weekly",
+      ag_gemini: "Gemini models",
+      ag_3p: "Claude/GPT models",
+      gemini_pro: "Gemini CLI · Pro",
+      gemini_flash: "Gemini CLI · Flash",
       premium: "Premium",
       chat: "Chat",
       period: "Period",
     },
+    // The tag beside a service's number: which window it is.
+    winShort: {
+      session: "5h",
+      weekly: "week",
+      weekly_opus: "Opus",
+      weekly_sonnet: "Sonnet",
+      monthly: "month",
+      ag_gemini_5h: "Gemini · 5h",
+      ag_gemini_weekly: "Gemini · week",
+      ag_3p_5h: "Claude/GPT · 5h",
+      ag_3p_weekly: "Claude/GPT · week",
+      ag_gemini: "Gemini",
+      ag_3p: "Claude/GPT",
+      gemini_pro: "Pro",
+      gemini_flash: "Flash",
+      premium: "Premium",
+      chat: "Chat",
+      period: "period",
+    },
+    winTagAuto: (w) => `Auto: the tightest window (${w}). Click to pick another.`,
+    winTagPinned: (w) => `Pinned to ${w}. Click for the next window.`,
+    winAuto: "auto",
     notConnected: (id) => {
       switch (id) {
         case "codex":
           return "Not connected. Open Codex in the ChatGPT desktop app and sign in, or run `codex login`.";
-        case "gemini":
-          return "Not connected. Sign in to Gemini CLI once (run `gemini`).";
+        case "antigravity":
+          return "Not connected. Open Antigravity and sign in with your Google account (or sign in to Gemini CLI by running `gemini`).";
         case "copilot":
           return "Not connected. Run `gh auth login`, or sign in to the Copilot CLI.";
         default:
@@ -114,8 +143,16 @@ const STRINGS = {
     acctGrok: "Grok account",
     acctGrokSub: "grok.com · same pool as the Grok app",
     fromSession: (t) => `from your latest Codex session · ${t}`,
-    expired: (id) => {
-      if (id === "gemini") return "Login expired. Run `gemini` once to refresh it.";
+    fromGeminiCli: "via Gemini CLI",
+    codexShared: "One allowance shared by ChatGPT and Codex — OpenAI only exposes percentages.",
+    limitReached: "Limit reached",
+    agSource: "Antigravity data",
+    agAuto: "Auto",
+    agApp: "Antigravity",
+    agCli: "Gemini CLI",
+    expired: (id, source) => {
+      if (id === "antigravity" && source === "gemini_cli") return "Gemini CLI login expired. Run `gemini` once to refresh it.";
+      if (id === "antigravity") return "Sign-in expired. Open Antigravity once to refresh it.";
       if (id === "copilot") return "Login expired. Run `gh auth login` again.";
       return `Login expired. Run \`${CLI[id]}\` once to refresh it.`;
     },
@@ -222,25 +259,53 @@ const STRINGS = {
     noneTitle: "尚未连接",
     noneNum: "登录一个账号",
     noneLine:
-      "在这里登录 Claude 或 Grok 账号，或用 Claude Code、Codex、Grok Build、Gemini CLI、GitHub Copilot，登录后自动显示。",
+      "在这里登录 Claude 或 Grok 账号，或用 Claude Code、Codex、Grok Build、Antigravity、GitHub Copilot，登录后自动显示。",
     loading: "正在读取额度…",
     win: {
       session: "5 小时",
       weekly: "本周",
       weekly_opus: "Opus",
       weekly_sonnet: "Sonnet",
-      gemini_pro: "Pro",
-      gemini_flash: "Flash",
+      monthly: "本月",
+      ag_gemini_5h: "Gemini · 5 小时",
+      ag_gemini_weekly: "Gemini · 本周",
+      ag_3p_5h: "Claude/GPT · 5 小时",
+      ag_3p_weekly: "Claude/GPT · 本周",
+      ag_gemini: "Gemini 模型",
+      ag_3p: "Claude/GPT 模型",
+      gemini_pro: "Gemini CLI · Pro",
+      gemini_flash: "Gemini CLI · Flash",
       premium: "高级请求",
       chat: "对话",
       period: "周期",
     },
+    winShort: {
+      session: "5h",
+      weekly: "周",
+      weekly_opus: "Opus",
+      weekly_sonnet: "Sonnet",
+      monthly: "月",
+      ag_gemini_5h: "Gemini · 5h",
+      ag_gemini_weekly: "Gemini · 周",
+      ag_3p_5h: "Claude/GPT · 5h",
+      ag_3p_weekly: "Claude/GPT · 周",
+      ag_gemini: "Gemini",
+      ag_3p: "Claude/GPT",
+      gemini_pro: "Pro",
+      gemini_flash: "Flash",
+      premium: "高级",
+      chat: "对话",
+      period: "周期",
+    },
+    winTagAuto: (w) => `自动：显示最紧的窗口（${w}），点击切换`,
+    winTagPinned: (w) => `已固定显示 ${w}，点击切到下一个窗口`,
+    winAuto: "自动",
     notConnected: (id) => {
       switch (id) {
         case "codex":
           return "未连接。在 ChatGPT 桌面版里打开 Codex 并登录，或运行 `codex login`。";
-        case "gemini":
-          return "未连接。运行一次 `gemini` 登录 Gemini CLI。";
+        case "antigravity":
+          return "未连接。打开 Antigravity 用 Google 账号登录（或运行一次 `gemini` 登录 Gemini CLI）。";
         case "copilot":
           return "未连接。运行 `gh auth login`，或登录 Copilot CLI。";
         default:
@@ -257,8 +322,16 @@ const STRINGS = {
     acctGrok: "Grok 账号",
     acctGrokSub: "grok.com，与 Grok App 同一额度",
     fromSession: (t) => `来自最近一次 Codex 会话 · ${t}`,
-    expired: (id) => {
-      if (id === "gemini") return "登录已过期。运行一次 `gemini` 刷新登录。";
+    fromGeminiCli: "数据来自 Gemini CLI",
+    codexShared: "ChatGPT 与 Codex 共用一份额度，OpenAI 只提供百分比。",
+    limitReached: "额度已用尽",
+    agSource: "Antigravity 数据源",
+    agAuto: "自动",
+    agApp: "Antigravity",
+    agCli: "Gemini CLI",
+    expired: (id, source) => {
+      if (id === "antigravity" && source === "gemini_cli") return "Gemini CLI 登录已过期。运行一次 `gemini` 刷新登录。";
+      if (id === "antigravity") return "登录已过期。打开一次 Antigravity 刷新登录。";
       if (id === "copilot") return "登录已过期。重新运行 `gh auth login`。";
       return `登录已过期。运行一次 \`${CLI[id]}\` 刷新登录。`;
     },

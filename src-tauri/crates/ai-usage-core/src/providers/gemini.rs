@@ -1,10 +1,11 @@
-//! Gemini CLI / Antigravity: credentials, silent token refresh, the quota
-//! request and its parse.
+//! Gemini CLI — the Antigravity row's fallback source: credentials, silent
+//! token refresh, the quota request and its parse. `antigravity.rs` decides
+//! when this runs and relabels what it returns.
 
 use super::*;
 
-pub(super) const GEMINI_LABEL: &str = "Gemini";
-const GEMINI_API: &str = "https://cloudcode-pa.googleapis.com/v1internal";
+const GEMINI_LABEL: &str = "Gemini";
+pub(super) const GEMINI_API: &str = "https://cloudcode-pa.googleapis.com/v1internal";
 /// Sent when `loadCodeAssist` doesn't name a Cloud project.
 const GEMINI_PLACEHOLDER_PROJECT: &str = "gemini-cli-placeholder";
 
@@ -670,7 +671,7 @@ pub fn fetch_gemini() -> ServiceStatus {
 }
 
 /// `loadCodeAssist` → the Cloud project to ask quotas about, and the plan.
-fn parse_gemini_assist(v: &serde_json::Value) -> (Option<String>, Option<String>) {
+pub(super) fn parse_gemini_assist(v: &serde_json::Value) -> (Option<String>, Option<String>) {
     let project = match v.get("cloudaicompanionProject") {
         Some(serde_json::Value::String(s)) if !s.is_empty() => Some(s.clone()),
         Some(obj @ serde_json::Value::Object(_)) => obj

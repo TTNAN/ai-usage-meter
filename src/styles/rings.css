@@ -31,13 +31,14 @@
 /* ----------------------------------------------------------- services */
 /* Five services with every window expanded can outgrow a small screen, so
    the list gets a ceiling of its own and scrolls inside the popover instead
-   of pushing the footer off the window. 480px fits the five demo rows and a
-   list with a not-connected or expired row; anything longer scrolls, with a
-   short fade at the bottom while there is more to see. */
+   of pushing the footer off the window. 520px fits the five demo rows (with
+   Antigravity's four windows) and a list with a not-connected or expired
+   row; anything longer scrolls, with a short fade at the bottom while there
+   is more to see. */
 .services {
   list-style: none;
   padding: 0 8px 12px;
-  max-height: 480px;
+  max-height: 520px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -80,14 +81,14 @@
   -webkit-mask: var(--glyph) center / contain no-repeat;
   mask: var(--glyph) center / contain no-repeat;
 }
-/* Brand marks drawn in their own colours (Gemini's four-colour spark) are
+/* Brand marks drawn in their own colours (Antigravity's full-colour arch) are
    images rather than masks, on a light tile so every colour reads. */
 .tile img { width: 17px; height: 17px; display: block; }
 .tile.claude { background: linear-gradient(160deg, #e2876a, #c9644a); --glyph: url("../icons/claude.svg"); }
 .tile.codex { background: linear-gradient(160deg, #2b2b30, #0e0e10); --glyph: url("../icons/codex.svg"); }
 .tile.grok { background: linear-gradient(160deg, #2b2b30, #0e0e10); --glyph: url("../icons/grok.svg"); }
 .tile.grok i { width: 15px; height: 15px; }
-.tile.gemini {
+.tile.antigravity {
   background: linear-gradient(160deg, #ffffff, #e9eefb);
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 1px 2px rgba(0, 0, 0, 0.18);
 }
@@ -122,6 +123,31 @@
   font-size: 10.5px; color: var(--text-3); white-space: nowrap;
   font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis;
 }
+/* The window tag: which window the number beside it belongs to ("5h", "周",
+   "Claude/GPT · 5h"). With more than one window it is a button that cycles
+   Auto → each window → Auto; pinned, it gets a hairline in the accent. */
+.win-tag {
+  flex: none; margin-left: auto; padding: 1.5px 6px; border: 0; border-radius: 99px;
+  font: inherit; font-size: 10px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.35;
+  white-space: nowrap; cursor: pointer;
+  color: color-mix(in srgb, var(--accent) 78%, var(--text));
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.win-tag:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.win-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.win-tag.pinned { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.win-tag.static { cursor: default; background: transparent; color: var(--text-3); padding: 1.5px 2px; }
+.trend + .win-tag { margin-left: 8px; }
+.win-tag + .svc-value { margin-left: 7px; }
+.trend { flex: 0 1 auto; }
+.svc.antigravity .win { grid-template-columns: 112px 1fr auto; }
+/* Antigravity's tag names a pool as well as a window ("Claude/GPT · 5h"):
+   it takes the place of the row's trend, which the tag's own title, the hero
+   and the Dock view still carry. */
+.svc.antigravity .svc-head .trend { display: none; }
+.svc.antigravity .svc-head .win-tag { margin-left: auto; }
+.win.shown .win-label { color: var(--text); font-weight: 600; }
 .svc-value strong { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
 .svc-value span { font-size: 11px; color: var(--text-3); }
 .svc.low .svc-value strong { color: var(--c-warn); }

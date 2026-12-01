@@ -13,7 +13,7 @@ import {
 } from "../shortcut.js";
 import { syncDockEdge } from "./dock.js";
 import { manualCheck, paintUpdate } from "../update.js";
-import { applyI18n, render, signIn, loadLogins } from "../../main.js";
+import { applyI18n, render, signIn, loadLogins, refresh } from "../../main.js";
 
 function renderColorRows() {
   const box = document.getElementById("color-rows");
@@ -91,6 +91,9 @@ function bindSettings() {
         localStorage.setItem(key, settings[key]);
       }
       if (key === "tray") invoke("set_tray_mode", { mode: settings.tray }).catch(() => {});
+      // A new Antigravity source is asked straight away, not at the next poll.
+      if (key === "agSource" && !PREVIEW)
+        invoke("set_antigravity_source", { source: settings.agSource }).then(refresh).catch(() => {});
       if (key === "shortcut") applyShortcut();
       if (key === "lang") syncLang();
       // 外观 repaints the whole page from the new palette, before the views

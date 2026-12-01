@@ -5,7 +5,7 @@
 import {
   REPO, store, settings, TAURI, PREVIEW, params, invoke, demoStatus,
   recordHistory, seedDemoHistory, applyColors, applyTheme, THEMES, fmtReset, fmtDur, fmtAgo,
-  normalizeOpacity, applyOpacity, fitWindow,
+  normalizeOpacity, applyOpacity, fitWindow, cycleWindow, syncWindowPicks,
 } from "./js/state.js";
 import { STRINGS, lang, t, syncLang } from "./js/i18n.js";
 import { applyShortcut, paintShortcutSeg, showShortcutState } from "./js/shortcut.js";
@@ -76,7 +76,10 @@ function render() {
   renderRings();
   renderServices();
   renderDock();
-  document.getElementById("demo-chip").hidden = params.has("clean") || !store.status.some((s) => s.state === "mock");
+  // Demo numbers are always labelled, in both views.
+  const demo = params.has("clean") || !store.status.some((s) => s.state === "mock");
+  document.getElementById("demo-chip").hidden = demo;
+  document.getElementById("dock-demo").hidden = demo;
   tick();
 }
 
@@ -208,7 +211,7 @@ async function boot() {
     } catch (_) {}
     if (platform === "macos") root.classList.add("vibrancy");
   }
-  if (PREVIEW) document.getElementById("version").textContent = "v0.8.1";
+  if (PREVIEW) document.getElementById("version").textContent = "v0.9.0";
   root.classList.add("platform-" + platform);
   if (platform !== "macos") {
     document.getElementById("setting-tray").hidden = true;
@@ -249,6 +252,8 @@ async function boot() {
     // A changed API with a fix already out: the row's own way to it.
     const up = e.target.closest("[data-open-update]");
     if (up) { openUrl(updateUrl()); return; }
+    const cyc = e.target.closest("[data-cycle]");
+    if (cyc) { cycleWindow(cyc.dataset.cycle); render(); return; }
     const b = e.target.closest("[data-login]");
     if (b) signIn(b.dataset.login);
   });
@@ -304,6 +309,8 @@ async function boot() {
   invoke("edge_state").then((s) => setEdgeState(s.edge, s.hidden)).catch(() => {});
 
   invoke("set_tray_mode", { mode: settings.tray }).catch(() => {});
+  invoke("set_antigravity_source", { source: settings.agSource }).catch(() => {});
+  syncWindowPicks();
   syncLang();
   TAURI.event.listen("usage", (e) => setStatus(e.payload));
   TAURI.event.listen("web-logins", (e) => { store.webLogins = e.payload || []; renderAccounts(); render(); });

@@ -6,8 +6,9 @@
 //! to [`Reading`]s, this module decides, and `main.rs` shows the result. That
 //! keeps the threshold and deduplication rules testable on their own.
 //!
-//! A service is judged by the window that binds first — the most used one,
-//! which is the same number the row shows in bold.
+//! Every window of a service is judged on its own — a 5-hour window running
+//! out says so even while the row shows the weekly one — and each is
+//! announced once per reset.
 
 use std::collections::HashSet;
 
@@ -154,8 +155,15 @@ fn window_name(window: &str, lang: &str) -> &'static str {
             "weekly" => "本周",
             "weekly_opus" => "Opus",
             "weekly_sonnet" => "Sonnet",
-            "gemini_pro" => "Pro",
-            "gemini_flash" => "Flash",
+            "gemini_pro" => "Gemini CLI Pro",
+            "gemini_flash" => "Gemini CLI Flash",
+            "ag_gemini_5h" => "Gemini 模型 5 小时",
+            "ag_gemini_weekly" => "Gemini 模型本周",
+            "ag_3p_5h" => "Claude/GPT 5 小时",
+            "ag_3p_weekly" => "Claude/GPT 本周",
+            "ag_gemini" => "Gemini 模型",
+            "ag_3p" => "Claude/GPT",
+            "monthly" => "本月",
             "premium" => "高级请求",
             "chat" => "对话",
             "period" => "周期",
@@ -167,8 +175,15 @@ fn window_name(window: &str, lang: &str) -> &'static str {
             "weekly" => "weekly limit",
             "weekly_opus" => "Opus weekly limit",
             "weekly_sonnet" => "Sonnet weekly limit",
-            "gemini_pro" => "Pro limit",
-            "gemini_flash" => "Flash limit",
+            "gemini_pro" => "Gemini CLI Pro limit",
+            "gemini_flash" => "Gemini CLI Flash limit",
+            "ag_gemini_5h" => "Gemini models 5-hour window",
+            "ag_gemini_weekly" => "Gemini models weekly limit",
+            "ag_3p_5h" => "Claude/GPT 5-hour window",
+            "ag_3p_weekly" => "Claude/GPT weekly limit",
+            "ag_gemini" => "Gemini models limit",
+            "ag_3p" => "Claude/GPT limit",
+            "monthly" => "monthly limit",
             "premium" => "Premium request limit",
             "chat" => "Chat limit",
             "period" => "billing period",
@@ -235,7 +250,7 @@ mod tests {
         let label = match id {
             "codex" => "ChatGPT",
             "grok" => "Grok",
-            "gemini" => "Gemini",
+            "antigravity" => "Antigravity",
             "copilot" => "Copilot",
             _ => "Claude",
         };
@@ -461,14 +476,40 @@ mod tests {
     }
 
     #[test]
+    fn each_window_of_one_service_speaks_for_itself() {
+        let mut alerts = Alerts::default();
+        // The 5-hour window is low while the weekly one is fine: one alert,
+        // about the 5-hour window.
+        let first = [
+            reading("antigravity", "ag_3p_5h", 10.0, Some(5_000)),
+            reading("antigravity", "ag_3p_weekly", 60.0, Some(90_000)),
+        ];
+        let due = alerts.due(1_000, &first, EN);
+        assert_eq!(due.len(), 1);
+        assert!(due[0].body.contains("Claude/GPT 5-hour window"));
+        // Later the weekly one drops too: it gets its own alert, the 5-hour
+        // one is not repeated.
+        let later = [
+            reading("antigravity", "ag_3p_5h", 9.0, Some(5_000)),
+            reading("antigravity", "ag_3p_weekly", 12.0, Some(90_000)),
+        ];
+        let due = alerts.due(2_000, &later, EN);
+        assert_eq!(due.len(), 1);
+        assert!(due[0].body.contains("Claude/GPT weekly limit"));
+    }
+
+    #[test]
     fn chinese_body_names_every_window() {
         let names = [
             ("session", "5 小时"),
             ("weekly", "本周"),
             ("weekly_opus", "Opus"),
             ("weekly_sonnet", "Sonnet"),
-            ("gemini_pro", "Pro"),
-            ("gemini_flash", "Flash"),
+            ("gemini_pro", "Gemini CLI Pro"),
+            ("gemini_flash", "Gemini CLI Flash"),
+            ("ag_gemini_5h", "Gemini 模型 5 小时"),
+            ("ag_3p_weekly", "Claude/GPT 本周"),
+            ("monthly", "本月"),
             ("premium", "高级请求"),
             ("chat", "对话"),
             ("period", "周期"),
@@ -488,17 +529,17 @@ mod tests {
 
     #[test]
     fn new_services_alert_in_both_languages() {
-        // Gemini's Pro bucket and Copilot's premium requests, in English.
+        // Antigravity's Claude/GPT pool and Copilot's premium requests, in English.
         assert_eq!(
             format_alert(
-                &reading("gemini", "gemini_pro", 4.0, Some(9_000)),
+                &reading("antigravity", "ag_3p_5h", 4.0, Some(9_000)),
                 Tier::Critical,
                 1_000,
                 EN
             ),
             Alert {
-                title: "Gemini is nearly out".into(),
-                body: "4% left of the Pro limit, resets in 2h 13m".into(),
+                title: "Antigravity is nearly out".into(),
+                body: "4% left of the Claude/GPT 5-hour window, resets in 2h 13m".into(),
             }
         );
         assert_eq!(
@@ -512,14 +553,14 @@ mod tests {
         // …and in Chinese.
         assert_eq!(
             format_alert(
-                &reading("gemini", "gemini_flash", 12.0, Some(9_000)),
+                &reading("antigravity", "ag_gemini_weekly", 12.0, Some(9_000)),
                 Tier::Warning,
                 1_000,
                 ZH
             ),
             Alert {
-                title: "Gemini 额度偏低".into(),
-                body: "Flash窗口剩余 12%，2 小时 13 分后重置".into(),
+                title: "Antigravity 额度偏低".into(),
+                body: "Gemini 模型本周窗口剩余 12%，2 小时 13 分后重置".into(),
             }
         );
         assert_eq!(
