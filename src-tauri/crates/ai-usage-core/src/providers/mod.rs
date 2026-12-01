@@ -126,10 +126,12 @@ impl ServiceStatus {
                 return Some(w);
             }
         }
-        self.windows.iter().fold(None, |best: Option<&UsageWindow>, w| match best {
-            Some(b) if b.used_percent >= w.used_percent => Some(b),
-            _ => Some(w),
-        })
+        self.windows
+            .iter()
+            .fold(None, |best: Option<&UsageWindow>, w| match best {
+                Some(b) if b.used_percent >= w.used_percent => Some(b),
+                _ => Some(w),
+            })
     }
     pub fn has_numbers(&self) -> bool {
         matches!(self.state, State::Connected | State::Mock) && !self.windows.is_empty()
@@ -421,14 +423,14 @@ mod grpc;
 #[cfg(test)]
 mod test_bytes;
 
+use antigravity::ANTIGRAVITY_LABEL;
 use codex::CODEX_LABEL;
 use copilot::COPILOT_LABEL;
-use antigravity::ANTIGRAVITY_LABEL;
 
+pub use antigravity::{antigravity_source, fetch_antigravity, set_antigravity_source};
 pub use claude::{claude_from_web, fetch_claude};
 pub use codex::fetch_codex;
 pub use copilot::fetch_copilot;
-pub use antigravity::{antigravity_source, fetch_antigravity, set_antigravity_source};
 pub use grok::{fetch_grok, grok_from_web};
 
 /// A claude.ai web report with `auth: false` means the saved session expired.
@@ -593,8 +595,16 @@ mod tests {
         };
         let mut s = ServiceStatus::new("claude", "Claude", State::Connected);
         assert!(s.binding_window(None).is_none());
-        s.windows = vec![w("session", 20.0), w("weekly", 70.0), w("weekly_opus", 70.0)];
-        assert_eq!(s.binding_window(None).unwrap().kind, "weekly", "least left, first on a tie");
+        s.windows = vec![
+            w("session", 20.0),
+            w("weekly", 70.0),
+            w("weekly_opus", 70.0),
+        ];
+        assert_eq!(
+            s.binding_window(None).unwrap().kind,
+            "weekly",
+            "least left, first on a tie"
+        );
         assert_eq!(s.binding_window(Some("auto")).unwrap().kind, "weekly");
         assert_eq!(s.binding_window(Some("session")).unwrap().kind, "session");
         assert_eq!(

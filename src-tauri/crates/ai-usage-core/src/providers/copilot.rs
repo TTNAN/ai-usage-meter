@@ -38,11 +38,30 @@ fn copilot_token_paths() -> Vec<PathBuf> {
     paths
 }
 
-/// `oauth_token: ghp_…` from one `gh` host block (quotes optional).
+/// `oauth_token: ghp_…` from the `github.com:` block of a `gh` hosts.yml
+/// (quotes optional). Other hosts, such as a GitHub Enterprise server, are
+/// skipped: their token must never be sent to api.github.com.
 fn yaml_oauth_token(text: &str) -> Option<String> {
-    for line in text.lines() {
-        let line = line.trim_start();
-        if let Some(rest) = line.strip_prefix("oauth_token:") {
+    let mut in_github_com = false;
+    for raw in text.lines() {
+        let trimmed = raw.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indented = raw.len() != trimmed.len();
+        if !indented {
+            // A new top-level key: a host name such as `github.com:`.
+            let key = trimmed
+                .trim_end()
+                .trim_end_matches(':')
+                .trim_matches(['"', '\'']);
+            in_github_com = trimmed.trim_end().ends_with(':') && key == "github.com";
+            continue;
+        }
+        if !in_github_com {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("oauth_token:") {
             let token = rest.trim().trim_matches(['"', '\'']).trim();
             if !token.is_empty() {
                 return Some(token.to_string());
@@ -50,6 +69,16 @@ fn yaml_oauth_token(text: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The token of the `github.com` entry in a Copilot `hosts.json` / `apps.json`.
+/// Keys look like `github.com` or `github.com:<app id>`; any other host is
+/// ignored.
+fn json_oauth_token(v: &serde_json::Value) -> Option<String> {
+    let map = v.as_object()?;
+    map.iter()
+        .filter(|(host, _)| *host == "github.com" || host.starts_with("github.com:"))
+        .find_map(|(_, entry)| find_string(entry, &["oauth_token"]).map(str::to_string))
 }
 
 fn copilot_token() -> Option<String> {
@@ -69,8 +98,8 @@ fn copilot_token() -> Option<String> {
                 return Some(t);
             }
         } else if let Some(v) = read_json_file(&path) {
-            if let Some(t) = find_string(&v, &["oauth_token"]) {
-                return Some(t.to_string());
+            if let Some(t) = json_oauth_token(&v) {
+                return Some(t);
             }
         }
     }
@@ -262,5 +291,37 @@ mod tests {
         assert_eq!(yaml_oauth_token(quoted).as_deref(), Some("ghp_q q"));
         assert_eq!(yaml_oauth_token("github.com:\n    user: nobody\n"), None);
         assert_eq!(yaml_oauth_token("github.com:\n    oauth_token:   \n"), None);
+    }
+
+    #[test]
+    fn gh_hosts_yml_ignores_other_hosts() {
+        // An enterprise host listed first must never win.
+        let text = "ghe.corp.example:\n    user: me\n    oauth_token: gho_enterprise\ngithub.com:\n    user: me\n    oauth_token: gho_public\n";
+        assert_eq!(yaml_oauth_token(text).as_deref(), Some("gho_public"));
+        // Only an enterprise host: nothing is returned.
+        let only_ghe = "ghe.corp.example:\n    oauth_token: gho_enterprise\n";
+        assert_eq!(yaml_oauth_token(only_ghe), None);
+        // A block after github.com does not leak into it.
+        let after =
+            "github.com:\n    user: me\nghe.corp.example:\n    oauth_token: gho_enterprise\n";
+        assert_eq!(yaml_oauth_token(after), None);
+        // Newer multi-account layout keeps the token under the host block.
+        let multi = "github.com:\n    users:\n        me:\n            oauth_token: gho_multi\n    user: me\n";
+        assert_eq!(yaml_oauth_token(multi).as_deref(), Some("gho_multi"));
+    }
+
+    #[test]
+    fn copilot_hosts_json_is_host_scoped() {
+        let v = json!({
+            "ghe.corp.example": {"user": "me", "oauth_token": "gho_enterprise"},
+            "github.com:Iv1.abc": {"user": "me", "oauth_token": "gho_public"}
+        });
+        assert_eq!(json_oauth_token(&v).as_deref(), Some("gho_public"));
+        let only_ghe = json!({"ghe.corp.example": {"oauth_token": "gho_enterprise"}});
+        assert_eq!(json_oauth_token(&only_ghe), None);
+        assert_eq!(
+            json_oauth_token(&json!({"github.com": {"oauth_token": "gho_x"}})).as_deref(),
+            Some("gho_x")
+        );
     }
 }
