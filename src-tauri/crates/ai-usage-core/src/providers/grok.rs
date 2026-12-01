@@ -210,11 +210,12 @@ fn read_grok_credits(data: &[u8], now: i64) -> GrokCredits {
             break;
         }
         let len = u32::from_be_bytes([data[i + 1], data[i + 2], data[i + 3], data[i + 4]]) as usize;
-        let (start, end) = (i + 5, i + 5 + len);
-        if end > data.len() {
+        let start = i + 5;
+        if len > data.len() - start {
             framed = false;
             break;
         }
+        let end = start + len;
         if flags == 0 {
             payloads.push(&data[start..end]);
         }

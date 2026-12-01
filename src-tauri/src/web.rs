@@ -197,7 +197,10 @@ const GROK_INTERCEPT_JS: &str = r#"
   const origFetch = window.fetch.bind(window);
   const handle = (res) => {
     res.clone().arrayBuffer().then((buf) => {
-      if (res.status === 401 || res.status === 403) return __aumSend({ auth: false });
+      if (res.status === 401 || res.status === 403) {
+        const t = new TextDecoder().decode(buf);
+        return __aumSend(/cloudflare|cf-chl|challenge-platform|just a moment/i.test(t) ? { error: 'cloudflare', cf: true } : { auth: false });
+      }
       __aumSend({ b64: b64(buf), status: res.status, grpc: res.headers.get('grpc-status') || '0' });
     }).catch(() => {});
   };
@@ -225,7 +228,10 @@ const GROK_ASK_JS: &str = r#"(async () => {
       headers: { 'content-type': '{CTYPE}', 'x-grpc-web': '1', 'x-user-agent': '{AGENT}' },
       body: new Uint8Array({BODY}),
     });
-    if (res.status === 401 || res.status === 403) return send({ auth: false });
+    if (res.status === 401 || res.status === 403) {
+      const t = await res.text();
+      return send(/cloudflare|cf-chl|challenge-platform|just a moment/i.test(t) ? { error: 'cloudflare', cf: true } : { auth: false });
+    }
     if (!res.ok) return send({ error: 'HTTP ' + res.status });
     send({ b64: b64(await res.arrayBuffer()), status: res.status, grpc: res.headers.get('grpc-status') || '0' });
   } catch (e) { send({ error: String(e) }); }
@@ -616,6 +622,9 @@ mod tests {
 
     #[test]
     fn the_ask_script_is_built_from_the_connect_es_constants() {
+        // A Cloudflare challenge on a 403 is not a sign-out.
+        assert!(grok_ask_js().contains("cf: true"));
+        assert!(grok_init_js().contains("cf: true"));
         let js = grok_ask_js();
         assert!(js.contains(GROK_CREDITS_PATH), "the method path is in it");
         assert!(js.contains(GROK_CONTENT_TYPE));
