@@ -89,6 +89,12 @@ impl Alerts {
 
         let mut out = Vec::new();
         for r in readings {
+            // A reading whose reset time has already passed is the old window
+            // still being reported (the service has not moved on yet): it is
+            // not a new window, so it never speaks again.
+            if r.resets_at.is_some_and(|at| at <= now) {
+                continue;
+            }
             let Some(tier) = tier_for_left(r.left) else {
                 // Above the line again (a fresh period, or a rollover we have
                 // no reset time for): re-arm this window.
@@ -404,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn past_reset_windows_are_forgotten() {
+    fn past_reset_windows_stay_quiet_until_a_new_window() {
         let mut alerts = Alerts::default();
         assert_eq!(
             alerts
@@ -412,10 +418,24 @@ mod tests {
                 .len(),
             1
         );
-        // The reset has come and gone; the same reading is a new window now.
+        // The reset has come and gone, but the service still reports the old
+        // window: no repeat every poll.
         assert_eq!(
             alerts
                 .due(3_000, &[reading("claude", "session", 4.0, Some(2_000))], EN)
+                .len(),
+            0
+        );
+        assert_eq!(
+            alerts
+                .due(3_030, &[reading("claude", "session", 4.0, Some(2_000))], EN)
+                .len(),
+            0
+        );
+        // A genuinely new window (later reset) speaks again.
+        assert_eq!(
+            alerts
+                .due(3_060, &[reading("claude", "session", 4.0, Some(20_000))], EN)
                 .len(),
             1
         );
