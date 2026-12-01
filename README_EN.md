@@ -13,7 +13,7 @@ One app, two shapes: the **rings popover** for the full picture, the **dock pane
 [![Build](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml/badge.svg)](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
 ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-111?logo=tauri&logoColor=white)
-[![License](https://img.shields.io/badge/license-GPL--3.0-b38cff)](./LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-b38cff)](./LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.png" />
@@ -247,6 +247,6 @@ If this project saved you some time, a coffee is always appreciated. ☕
 
 ## License and trademarks
 
-This project is licensed under the [GPL-3.0](./LICENSE) (SPDX: `GPL-3.0-only`). Versions up to and including v0.9.1 were released under the MIT License, and those releases remain available under MIT; code from v0.9.2 on is GPL-3.0. Brand marks and third-party icons are not covered by this project's license and keep their own terms (below).
+This project is licensed under the [GPL-3.0 or later](./LICENSE) (SPDX: `GPL-3.0-or-later`). Versions up to and including v0.9.1 were released under the MIT License, and those releases remain available under MIT; code from v0.9.2 on is GPL-3.0. Brand marks and third-party icons are not covered by this project's license and keep their own terms (below).
 
 Claude is a trademark of Anthropic; OpenAI / ChatGPT / Codex are trademarks of OpenAI; Grok / xAI are trademarks of xAI; Antigravity / Gemini / Google are trademarks of Google; GitHub Copilot is a trademark of GitHub. Brand marks only identify each service and imply no endorsement: Antigravity uses Google's official full-colour icon (antigravity.google press assets, `antigravity-icon__full-color.svg`), Copilot uses `copilot-24.svg` from GitHub's Primer Octicons, and the rest are listed in the icon notes. Screenshots use demo data.
