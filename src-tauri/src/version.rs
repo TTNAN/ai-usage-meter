@@ -114,6 +114,8 @@ mod tests {
         // `v0.7.10` sorts before `v0.7.2` as text; as a version it is newer.
         assert!(update_available("0.7.2", "v0.7.10"));
         assert!(!update_available("0.7.10", "v0.7.2"));
+        assert!(update_available("0.9.0", "0.10.0"));
+        assert!(!update_available("0.10.0", "0.9.0"));
         assert!(update_available("0.9.9", "0.10.0"));
         assert!(!update_available("0.10.0", "0.9.9"));
         assert!(update_available("0.9.1", "1.0.0"));

@@ -130,7 +130,13 @@ fn save_logins(app: &AppHandle, logins: &HashSet<String>) {
     }
     let mut v: Vec<&String> = logins.iter().collect();
     v.sort();
-    let _ = std::fs::write(p, serde_json::to_string(&v).unwrap_or_else(|_| "[]".into()));
+    let body = serde_json::to_string(&v).unwrap_or_else(|_| "[]".into());
+    // Write beside the file and rename over it, so a crash mid-write cannot
+    // leave a half-written list that signs the user out.
+    let tmp = p.with_extension("json.tmp");
+    if std::fs::write(&tmp, body).is_ok() && std::fs::rename(&tmp, &p).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 pub fn signed_in(app: &AppHandle) -> Vec<String> {
