@@ -321,7 +321,6 @@ fn read_grok_credits(data: &[u8], now: i64) -> GrokCredits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn auth_json_reads_the_login_key_not_the_api_key() {
