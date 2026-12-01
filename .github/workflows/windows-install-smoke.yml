@@ -6,7 +6,7 @@ on:
       version:
         description: "Release tag to test"
         required: true
-        default: "v0.9.0"
+        default: "v0.9.1"
 
 jobs:
   install-smoke:
@@ -16,7 +16,7 @@ jobs:
       - name: Download installer
         shell: pwsh
         run: |
-          $url = "https://github.com/TTNAN/ai-usage-meter/releases/download/${{ inputs.version }}/AI.Usage.Meter_0.9.0_x64-setup.exe"
+          $url = "https://github.com/TTNAN/ai-usage-meter/releases/download/${{ inputs.version }}/AI.Usage.Meter_0.9.1_x64-setup.exe"
           Invoke-WebRequest -Uri $url -OutFile setup.exe
           Get-Item setup.exe | Select-Object Name, Length
       - name: Install silently
