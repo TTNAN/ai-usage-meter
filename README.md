@@ -8,7 +8,7 @@
 
 同一个应用，两种形态：**环图弹窗**看全局，**Dock 面板**把五家的数字和重置时间一次摊在眼前——随时切换，设置和配色两边通用。
 
-中文 · [English](./README_EN.md)
+中文 · [English](./README_EN.md) · [官网](https://usage.pvf.cc/)
 
 [![Build](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml/badge.svg)](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?include_prereleases&color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
@@ -220,6 +220,7 @@ cd src-tauri && cargo test                        # 应用层（需要 Tauri 的
 - [x] 额度即将用尽时的系统通知
 - [x] 更多服务：Gemini CLI、GitHub Copilot
 - [x] Gemini 一行改为 Antigravity（Gemini CLI 作为备用来源）；每个服务可点标签切换主窗口；ChatGPT 按窗口时长识别（0.9.0）
+- [x] 新图标：五根柱，一家一色，弹窗标题栏同款（0.9.0）
 - [x] 用量走势迷你折线与「预计多久用完」
 - [x] 全局快捷键（`⌘⇧U` / `Ctrl+Shift+U`，或自己录制）
 - [x] 把 Dock 版并进同一个应用：环图 / Dock 双形态（0.7.0）
