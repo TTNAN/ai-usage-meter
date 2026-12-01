@@ -94,11 +94,11 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
     let limit_reached = codex_limit_reached(rl);
     if windows.is_empty() {
         return ServiceStatus {
-            state: State::Unavailable,
+            state: State::Changed,
             plan,
             ..base
         }
-        .with_note("ChatGPT returned a response we don't understand yet.");
+        .with_note("ChatGPT answered in a format this app doesn't recognise — its API has probably changed.");
     }
     ServiceStatus {
         state: State::Connected,
