@@ -71,8 +71,14 @@ pub fn gemini_cli_renewal() -> bool {
 }
 
 fn gemini_cli_client() -> Option<&'static (String, String)> {
-    static CLIENT: std::sync::OnceLock<Option<(String, String)>> = std::sync::OnceLock::new();
-    CLIENT.get_or_init(find_gemini_cli_client).as_ref()
+    // Only a found client is kept: a miss is looked for again next time, so
+    // installing Gemini CLI (or setting the variables) later still works.
+    static CLIENT: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Some(c);
+    }
+    let found = find_gemini_cli_client()?;
+    Some(CLIENT.get_or_init(|| found))
 }
 
 fn find_gemini_cli_client() -> Option<(String, String)> {
@@ -249,7 +255,9 @@ fn gemini_cli_packages(
             return;
         }
         *budget -= 1;
-        // symlink_metadata: a linked toolchain must not turn into a walk loop.
+        // `metadata` follows symlinks on purpose: pnpm, Volta and Homebrew link
+        // the package folder into place. A link loop cannot spin: `depth` and
+        // `budget` both bound the walk.
         let Ok(meta) = entry.metadata() else { continue };
         if !meta.is_dir() {
             continue;
@@ -574,7 +582,15 @@ fn update_gemini_creds(
         );
     }
     let body = serde_json::to_string_pretty(&creds).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
+    // A name of its own, so two renewals at once cannot write the same file.
+    let tmp = path.with_extension(format!(
+        "json.tmp.{}.{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
     fs::write(&tmp, format!("{body}\n")).map_err(|e| e.to_string())?;
     // The login file is private to the user; a fresh temp file would not be.
     if let Ok(meta) = fs::metadata(path) {

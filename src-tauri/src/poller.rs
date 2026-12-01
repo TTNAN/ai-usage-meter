@@ -183,7 +183,21 @@ pub(crate) fn apply_web_results(app: &AppHandle) {
 
 /// Fetch, then push the result to the tray and the popover.
 pub(crate) fn refresh_and_broadcast(app: &AppHandle, force: bool) -> Vec<ServiceStatus> {
+    use std::sync::atomic::AtomicBool;
+    static IN_FLIGHT: AtomicBool = AtomicBool::new(false);
     let state: State<AppState> = app.state();
+    // The timer and a manual refresh can arrive together: one fetch at a
+    // time, the second caller gets what is on screen.
+    if IN_FLIGHT.swap(true, Ordering::AcqRel) {
+        return lock(&state.cache).clone();
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            IN_FLIGHT.store(false, Ordering::Release);
+        }
+    }
+    let _reset = Reset;
     let status = fetch_due(&state, force);
     update_tray(app, &status);
     let _ = app.emit("usage", &status);

@@ -224,14 +224,21 @@ impl HttpError {
     }
 }
 
-/// A short-timeout client for one request. Every call re-reads its token at
-/// request time, so nothing long-lived is kept around.
+/// The short-timeout client every request shares (it keeps its connections
+/// and TLS setup between polls). Tokens are never stored in it: each call
+/// still reads its own at request time. A failed build is not kept, so the
+/// next request tries again.
 fn http_client() -> Result<reqwest::blocking::Client, HttpError> {
-    reqwest::blocking::Client::builder()
+    static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let built = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(crate::USER_AGENT)
         .build()
-        .map_err(|e| HttpError::Other(format!("http client: {e}")))
+        .map_err(|e| HttpError::Other(format!("http client: {e}")))?;
+    Ok(CLIENT.get_or_init(|| built).clone())
 }
 
 fn send_error(e: reqwest::Error) -> HttpError {

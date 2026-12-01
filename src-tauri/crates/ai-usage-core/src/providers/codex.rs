@@ -90,7 +90,7 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
         .filter(|p| !p.is_empty())
         .map(title_case);
     let windows = parse_codex(&v, now_unix());
-    let rl = v.get("rate_limit").filter(|r| r.is_object()).unwrap_or(&v);
+    let rl = codex_rate_limit(&v);
     let limit_reached = codex_limit_reached(rl);
     if windows.is_empty() {
         return ServiceStatus {
@@ -293,8 +293,15 @@ fn read_tail(path: &std::path::Path, max: u64) -> Option<String> {
     Some(s)
 }
 
+/// The object holding the windows: `rate_limit` when it is one, otherwise the
+/// payload itself. One place, so the windows and the limit flag always read
+/// the same object.
+fn codex_rate_limit(v: &serde_json::Value) -> &serde_json::Value {
+    v.get("rate_limit").filter(|r| r.is_object()).unwrap_or(v)
+}
+
 fn parse_codex(v: &serde_json::Value, now: i64) -> Vec<UsageWindow> {
-    let rl = v.get("rate_limit").unwrap_or(v);
+    let rl = codex_rate_limit(v);
     let mut out = Vec::new();
     for (key, fallback) in [
         ("primary_window", "session"),

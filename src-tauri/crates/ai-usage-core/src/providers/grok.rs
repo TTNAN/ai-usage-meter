@@ -14,10 +14,9 @@ fn grok_token() -> Option<String> {
         .map(PathBuf::from)
         .or_else(|| home_dir().map(|h| h.join(".grok")))?;
     let auth = read_json_file(&dir.join("auth.json"))?;
-    find_string(
-        &auth,
-        &["access_token", "accessToken", "token", "api_key", "apiKey"],
-    )
+    // Only keys that name an access credential: a bare `token` can be
+    // anything (a refresh token, an id) and would be sent to the billing API.
+    find_string(&auth, &["access_token", "accessToken", "api_key", "apiKey"])
     .map(str::to_string)
 }
 
@@ -164,7 +163,8 @@ pub fn grok_from_web(report: &serde_json::Value, now: i64) -> ServiceStatus {
     match read_grok_credits(&bytes, now) {
         GrokCredits::Quota(w) => ServiceStatus {
             state: State::Connected,
-            plan: Some("SuperGrok".into()),
+            // The credits answer names no plan, so none is claimed.
+            plan: None,
             windows: vec![w],
             ..base
         },
@@ -303,7 +303,7 @@ mod tests {
         );
         assert_eq!(st.state, State::Connected);
         assert_eq!(st.source, "web");
-        assert_eq!(st.plan.as_deref(), Some("SuperGrok"));
+        assert_eq!(st.plan, None);
         assert_eq!(st.windows.len(), 1);
         assert_eq!(st.windows[0].used_percent, 37.5);
         assert_eq!(st.windows[0].resets_at, Some(1_795_672_800));
