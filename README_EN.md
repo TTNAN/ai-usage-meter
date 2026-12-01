@@ -11,7 +11,7 @@ One app, two shapes: the **rings popover** for the full picture, the **dock pane
 [中文](./README.md) · English · [Website](https://usage.pvf.cc/)
 
 [![Build](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml/badge.svg)](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?include_prereleases&color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
+[![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
 ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-111?logo=tauri&logoColor=white)
 [![License](https://img.shields.io/badge/license-MIT-b38cff)](./LICENSE)
 
@@ -162,7 +162,7 @@ Web-account requests run in a hidden window, on the service's own page (just lik
 - Usage queries only (Antigravity's and Gemini CLI's are POST queries those apps make themselves). Your accounts and CLI config files are never modified. Antigravity's `state.vscdb` is opened read-only (a temporary copy is read and deleted when the file is busy), never written, and its refresh token is never used — an expired token just asks you to open Antigravity once. Nothing is written back by default. Only if you turn on Settings → Renew Gemini CLI login (or set `AI_USAGE_METER_GEMINI_RENEW=1`) does a renewal write `access_token` and `expiry_date` in `~/.gemini/oauth_creds.json`; every other field is left as it was.
 - Gemini CLI renewals (off unless you turn on the switch above) use Gemini CLI's own OAuth client. It belongs to the CLI, not to this project, so this repository does not carry it: the pair is read from the `@google/gemini-cli` package installed on your machine (or from `oauth_creds.json` when it names one), and `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` override it. When neither is found the row asks you to sign in again instead of guessing.
 - The usage trend lives in this app's own `localStorage` and never touches the network.
-- No servers, no analytics, no telemetry. A few thousand lines — read [`crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers) and [`web.rs`](src-tauri/src/web.rs).
+- No servers, no analytics, no telemetry. A few thousand lines — read [`src-tauri/crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers) and [`web.rs`](src-tauri/src/web.rs).
 
 ## Caveats
 

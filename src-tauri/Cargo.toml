@@ -16,6 +16,7 @@ tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 ai-usage-core = { path = "crates/ai-usage-core" }
 # The update check only: one GET to the GitHub Releases API, same TLS setup
 # and system-proxy behaviour the core crate's requests use.

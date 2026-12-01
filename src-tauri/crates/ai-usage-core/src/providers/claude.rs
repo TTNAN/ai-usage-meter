@@ -15,17 +15,13 @@ fn claude_config_dir() -> Option<PathBuf> {
 fn claude_credentials() -> Option<serde_json::Value> {
     #[cfg(target_os = "macos")]
     {
-        let out = std::process::Command::new("/usr/bin/security")
-            .args([
-                "find-generic-password",
-                "-s",
-                "Claude Code-credentials",
-                "-w",
-            ])
-            .output()
-            .ok();
-        if let Some(out) = out.filter(|o| o.status.success()) {
-            let text = String::from_utf8_lossy(&out.stdout);
+        // A locked Keychain can wait for a password prompt forever; never let
+        // that stall the whole poll. On timeout fall through to the file.
+        if let Some(text) = run_with_timeout(
+            "/usr/bin/security",
+            &["find-generic-password", "-s", "Claude Code-credentials", "-w"],
+            Duration::from_secs(4),
+        ) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
                 return Some(v);
             }
@@ -198,16 +194,6 @@ pub fn claude_from_web(report: &serde_json::Value) -> ServiceStatus {
         ..base
     }
 }
-
-// A grok.com report. Three ways it can go wrong, and the row must not confuse
-// them:
-//
-// * the session was refused (401/403, or gRPC `UNAUTHENTICATED`) — the
-//   account is signed out, so sign in again;
-// * the request never got an answer (`{error: "HTTP 502"}`) — retried on the
-//   next poll, nothing for the user to do;
-// * grok.com answered, but not in a shape this app can read — its API moved,
-//   and the app needs updating. Reported as `Changed`, never as "not
 
 #[cfg(test)]
 mod tests {

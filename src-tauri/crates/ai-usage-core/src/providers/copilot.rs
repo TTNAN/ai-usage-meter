@@ -41,6 +41,25 @@ fn copilot_token_paths() -> Vec<PathBuf> {
 /// `oauth_token: ghp_…` from the `github.com:` block of a `gh` hosts.yml
 /// (quotes optional). Other hosts, such as a GitHub Enterprise server, are
 /// skipped: their token must never be sent to api.github.com.
+/// The value after `key:` on one line: a quoted value up to its closing quote,
+/// otherwise up to a trailing ` # comment`.
+fn yaml_value(rest: &str) -> String {
+    let rest = rest.trim();
+    for q in ['"', '\''] {
+        if let Some(inner) = rest.strip_prefix(q) {
+            return match inner.find(q) {
+                Some(end) => inner[..end].trim().to_string(),
+                None => inner.trim().to_string(),
+            };
+        }
+    }
+    let cut = rest
+        .char_indices()
+        .find(|&(i, c)| c == '#' && (i == 0 || rest[..i].ends_with(char::is_whitespace)))
+        .map_or(rest.len(), |(i, _)| i);
+    rest[..cut].trim().to_string()
+}
+
 fn yaml_oauth_token(text: &str) -> Option<String> {
     let mut in_github_com = false;
     for raw in text.lines() {
@@ -62,7 +81,7 @@ fn yaml_oauth_token(text: &str) -> Option<String> {
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("oauth_token:") {
-            let token = rest.trim().trim_matches(['"', '\'']).trim();
+            let token = yaml_value(rest);
             if !token.is_empty() {
                 return Some(token.to_string());
             }
@@ -356,6 +375,19 @@ mod tests {
         let quoted = "github.com:\n    oauth_token: \"ghp_q q\"\n";
         assert_eq!(yaml_oauth_token(quoted).as_deref(), Some("ghp_q q"));
         assert_eq!(yaml_oauth_token("github.com:\n    user: nobody\n"), None);
+        // A trailing comment is not part of the token; a # inside is.
+        assert_eq!(
+            yaml_oauth_token("github.com:\n    oauth_token: gho_c # work\n").as_deref(),
+            Some("gho_c")
+        );
+        assert_eq!(
+            yaml_oauth_token("github.com:\n    oauth_token: \"gho_c\" # work\n").as_deref(),
+            Some("gho_c")
+        );
+        assert_eq!(
+            yaml_oauth_token("github.com:\n    oauth_token: gho_a#b\n").as_deref(),
+            Some("gho_a#b")
+        );
         assert_eq!(yaml_oauth_token("github.com:\n    oauth_token:   \n"), None);
     }
 

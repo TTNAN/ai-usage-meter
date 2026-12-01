@@ -43,7 +43,8 @@ async function checkNow(manual) {
   checking = true;
   try {
     const info = await invoke("check_for_update");
-    localStorage.setItem(CHECK_KEY, String(Date.now()));
+    // Only a check that reached GitHub counts; an offline answer is retried.
+    if (info && info.reachable) localStorage.setItem(CHECK_KEY, String(Date.now()));
     if (info && info.reachable && info.has_update && info.latest_version) {
       update = { version: info.latest_version, url: info.release_url || LATEST_URL };
     } else {
