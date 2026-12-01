@@ -24,11 +24,11 @@ const FALLBACK_IDS: [&str; 3] = ["claude", "codex", "grok"];
 /// `src/styles.css` (the Dock asks for its own palette through [`render_with`]).
 pub fn default_accent(id: &str) -> Option<[u8; 3]> {
     Some(match id {
-        "claude" => [0xE0, 0x8A, 0x6B],      // clay
-        "codex" => [0x6E, 0x9B, 0xFF],       // azure
-        "grok" => [0xB3, 0x8C, 0xFF],        // violet
+        "claude" => [0xE0, 0x8A, 0x6B],  // clay
+        "codex" => [0x6E, 0x9B, 0xFF],   // azure
+        "grok" => [0xB3, 0x8C, 0xFF],    // violet
         "antigravity" => [0x3F, 0xC4, 0xD4], // cyan
-        "copilot" => [0x5F, 0xC2, 0x7E],     // green
+        "copilot" => [0x5F, 0xC2, 0x7E], // green
         _ => return None,
     })
 }
