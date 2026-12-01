@@ -197,14 +197,29 @@ function applyShortcut() {
       paintDockShortcut();
     })
     .catch(() => {
-      // Nothing is held now, so the switch has to say so.
-      settings.shortcut = "";
-      localStorage.setItem("shortcut", "");
-      paintShortcutSeg();
-      showShortcutState();
+      // The saved choice stays in storage: a combination that is taken or
+      // unsupported right now (another app, Wayland) may work next launch.
+      // Rust keeps whatever it held before, so the switch shows that.
       note.textContent = t(store.wayland ? "scWayland" : "scTaken");
       note.hidden = false;
-      paintDockShortcut();
+      if (store.wayland) {
+        paintShortcutSeg();
+        showShortcutState();
+        paintDockShortcut();
+        return;
+      }
+      invoke("get_global_shortcut")
+        .then((held) => {
+          settings.shortcut = held || "";
+        })
+        .catch(() => {
+          settings.shortcut = "";
+        })
+        .finally(() => {
+          paintShortcutSeg();
+          showShortcutState();
+          paintDockShortcut();
+        });
     });
 }
 
