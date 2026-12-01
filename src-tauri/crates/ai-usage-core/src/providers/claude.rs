@@ -88,11 +88,11 @@ pub fn fetch_claude() -> ServiceStatus {
     let windows = parse_claude(&v);
     if windows.is_empty() {
         return ServiceStatus {
-            state: State::Unavailable,
+            state: State::Changed,
             plan,
             ..base
         }
-        .with_note("Claude returned a response we don't understand yet.");
+        .with_note(CLAUDE_WEB_SHAPE_NOTE);
     }
     ServiceStatus {
         state: State::Connected,
