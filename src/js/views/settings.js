@@ -120,6 +120,14 @@ function bindSettings() {
   });
   if (!PREVIEW) invoke("set_notify_enabled", { enabled: settings.notify }).catch(() => {});
 
+  const renew = document.getElementById("gemini-renew");
+  renew.checked = settings.geminiRenew;
+  renew.addEventListener("change", () => {
+    settings.geminiRenew = renew.checked;
+    localStorage.setItem("gemini-renew", settings.geminiRenew ? "1" : "0");
+    if (!PREVIEW) invoke("set_gemini_renewal", { enabled: settings.geminiRenew }).then(refresh).catch(() => {});
+  });
+
   const hide = document.getElementById("hide-disconnected");
   hide.checked = settings.hideDisconnected;
   hide.addEventListener("change", () => {

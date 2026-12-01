@@ -191,6 +191,18 @@ pub(crate) fn set_antigravity_source(app: AppHandle, source: String) {
     lock(&state.last_fetch).remove("antigravity");
 }
 
+/// Settings → "Renew Gemini CLI login": off unless the user turns it on. The
+/// next Antigravity refresh asks again straight away.
+#[tauri::command]
+pub(crate) fn set_gemini_renewal(app: AppHandle, enabled: bool) {
+    if enabled == ai_usage_core::providers::gemini_cli_renewal() {
+        return;
+    }
+    ai_usage_core::providers::set_gemini_cli_renewal(enabled);
+    let state: State<AppState> = app.state();
+    lock(&state.last_fetch).remove("antigravity");
+}
+
 /// The "Tuck at screen edge" switch. Turning it off brings a tucked window
 /// back out before it stops applying.
 ///
