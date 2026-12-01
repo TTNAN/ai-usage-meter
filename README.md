@@ -72,7 +72,7 @@
     <td align="center" width="50%">
       <img src="docs/update-notice.png" alt="新版本提示，以及接口变动那一行的更新入口" width="420" />
       <br />
-      <sub><b>更新提示</b> · 页脚安静的「v0.9.0 可用」，接口变了直接给更新入口</sub>
+      <sub><b>更新提示</b> · 页脚安静的「有新版本可用」，接口变了直接给更新入口</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/modes-used.png" alt="「已用」模式下的环图视图与 Dock 视图" width="420" />
@@ -91,7 +91,7 @@
 
 ## 安装
 
-从 [Releases](https://github.com/TTNAN/ai-usage-meter/releases/latest) 下载最新版 —— 当前 [v0.9.0](https://github.com/TTNAN/ai-usage-meter/releases/tag/v0.9.0)，macOS `.dmg`、Windows `.exe` 与 `.msi`、Linux `.deb` 与 `.AppImage` 都在里面：
+从 [Releases](https://github.com/TTNAN/ai-usage-meter/releases/latest) 下载最新版 —— macOS `.dmg`、Windows `.exe` 与 `.msi`、Linux `.deb` 与 `.AppImage` 都在里面：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ xattr -cr "/Applications/AI Usage Meter.app"
 > [!TIP]
 > 应用尚未公证，所以首次打开被 macOS 拦下时，右键 → 打开，或者运行上面这行命令即可；之后就能正常双击启动了。
 >
-> Linux：`.deb` 用 `sudo apt install ./AI.Usage.Meter_0.9.0_amd64.deb` 安装；`.AppImage` 加 `chmod +x` 后直接运行（AppImage 需要 FUSE，或用 `--appimage-extract-and-run`）。Wayland 会话下没有全局快捷键，也不能贴边——这是 Wayland 的限制，应用会在设置里说明。
+> Linux：`.deb` 用 `sudo apt install ./AI.Usage.Meter_<版本>_amd64.deb` 安装；`.AppImage` 加 `chmod +x` 后直接运行（AppImage 需要 FUSE，或用 `--appimage-extract-and-run`）。Wayland 会话下没有全局快捷键，也不能贴边——这是 Wayland 的限制，应用会在设置里说明。
 
 然后登录你在用的工具（用哪个登哪个，没登录的会显示「未连接」）：
 
