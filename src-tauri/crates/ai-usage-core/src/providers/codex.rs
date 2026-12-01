@@ -35,6 +35,12 @@ fn codex_auth() -> Option<(String, Option<String>)> {
 /// token-measured, exposed to us only as percentages per window.
 pub(super) const CODEX_LABEL: &str = "ChatGPT";
 
+/// A session snapshot older than this is shown as the "last reading", not as
+/// live numbers, and is no longer used at all after a week (the longest
+/// window Codex reports).
+const SESSION_STALE_SECS: i64 = 30 * 60;
+const SESSION_MAX_AGE_SECS: i64 = 7 * 86_400;
+
 pub fn fetch_codex() -> ServiceStatus {
     let base = ServiceStatus::new("codex", CODEX_LABEL, State::NotConnected);
     let api = match codex_auth() {
@@ -42,12 +48,14 @@ pub fn fetch_codex() -> ServiceStatus {
             .with_note("Open Codex in the ChatGPT desktop app and sign in, or run `codex login`."),
         Some((token, account)) => fetch_codex_api(base, &token, account),
     };
-    if api.state == State::Connected {
+    // A rejected login (Expired) or an answer we cannot read (Changed) is
+    // shown as it is: old numbers from a session log must not hide it.
+    if !matches!(api.state, State::NotConnected | State::Unavailable) {
         return api;
     }
     // No usable token (e.g. the desktop app keeps it in the OS credential
-    // store) or the request failed: fall back to the rate limits the app /
-    // CLI itself recorded in its newest session log.
+    // store) or the request could not reach ChatGPT: fall back to the rate
+    // limits the app / CLI itself recorded in its newest session log.
     match codex_home().and_then(|h| codex_session_status(&h, now_unix())) {
         Some(session) => session,
         None => api,
@@ -86,11 +94,11 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
     let limit_reached = codex_limit_reached(rl);
     if windows.is_empty() {
         return ServiceStatus {
-            state: State::Unavailable,
+            state: State::Changed,
             plan,
             ..base
         }
-        .with_note("ChatGPT returned a response we don't understand yet.");
+        .with_note("ChatGPT answered in a format this app doesn't recognise — its API has probably changed.");
     }
     ServiceStatus {
         state: State::Connected,
@@ -172,6 +180,10 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
         .and_then(|t| t.as_str())
         .and_then(parse_rfc3339)
         .unwrap_or(now);
+    let age = now - at;
+    if age > SESSION_MAX_AGE_SECS {
+        return None;
+    }
     let mut windows = Vec::new();
     for (key, fallback) in [("primary", "session"), ("secondary", "weekly")] {
         let Some(w) = rl.get(key).filter(|w| w.is_object()) else {
@@ -214,7 +226,7 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
         windows,
         note: Some("From your latest Codex session.".into()),
         fetched_at: at,
-        stale: false,
+        stale: age > SESSION_STALE_SECS,
         source: "session",
         limit_reached: codex_limit_reached(rl),
     })
@@ -341,6 +353,19 @@ mod tests {
     }
 
     #[test]
+    fn codex_session_age_is_checked() {
+        let line = r#"{"timestamp":"2026-11-20T06:00:00.000Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":37.0,"window_minutes":300,"resets_at":1795672800}}}}"#;
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let at = parse_rfc3339("2026-11-20T06:00:00Z").unwrap();
+        // Fresh: live numbers.
+        assert!(!parse_codex_session_line(&v, at + 60).unwrap().stale);
+        // Hours old: still shown, but marked as the last reading.
+        assert!(parse_codex_session_line(&v, at + 3 * 3600).unwrap().stale);
+        // More than a week old: not used at all.
+        assert!(parse_codex_session_line(&v, at + 8 * 86_400).is_none());
+    }
+
+    #[test]
     fn codex_session_files() {
         let root = std::env::temp_dir().join(format!("aum-test-{}", std::process::id()));
         let day = root.join("sessions/2026/11/20");
@@ -378,7 +403,10 @@ mod tests {
             "secondary_window": {"used_percent": 70, "limit_window_seconds": 18000, "reset_after_seconds": 9}
         }});
         let w = parse_codex(&v, 1000);
-        assert_eq!(w.iter().map(|w| w.kind).collect::<Vec<_>>(), ["session", "monthly"]);
+        assert_eq!(
+            w.iter().map(|w| w.kind).collect::<Vec<_>>(),
+            ["session", "monthly"]
+        );
         assert_eq!(w[0].used_percent, 70.0);
 
         // No length at all: a reset days away is not a 5-hour window.
@@ -402,7 +430,10 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         let st = parse_codex_session_line(&v, 1000).unwrap();
         assert!(st.limit_reached);
-        assert_eq!(st.windows[0].kind, "weekly", "a weekly-only plan's primary window");
+        assert_eq!(
+            st.windows[0].kind, "weekly",
+            "a weekly-only plan's primary window"
+        );
     }
 
     #[test]
