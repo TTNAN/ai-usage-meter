@@ -360,6 +360,7 @@ fn main() {
             set_custom_colors,
             set_window_picks,
             set_antigravity_source,
+            set_gemini_renewal,
             set_edge_enabled,
             edge_state,
             expand_docked,

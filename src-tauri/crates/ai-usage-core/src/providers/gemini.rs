@@ -53,6 +53,23 @@ const GEMINI_REFRESH_MARGIN_MS: i64 = 120_000;
 // installation. `$GEMINI_CLI_OAUTH_CLIENT_ID` / `..._SECRET` win when set, which
 // is also how a user points us at their own client.
 
+// Renewing is off by default. It means reading another vendor's OAuth client
+// out of its installed package and writing to its credential file, so it only
+// runs when the user switches it on (Settings → "Renew Gemini CLI login", or
+// `AI_USAGE_METER_GEMINI_RENEW=1`). Without it an expired token just says
+// "run `gemini` once".
+
+static GEMINI_RENEWAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_gemini_cli_renewal(on: bool) {
+    GEMINI_RENEWAL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn gemini_cli_renewal() -> bool {
+    GEMINI_RENEWAL.load(std::sync::atomic::Ordering::Relaxed)
+        || env_nonempty("AI_USAGE_METER_GEMINI_RENEW").as_deref() == Some("1")
+}
+
 fn gemini_cli_client() -> Option<&'static (String, String)> {
     static CLIENT: std::sync::OnceLock<Option<(String, String)>> = std::sync::OnceLock::new();
     CLIENT.get_or_init(find_gemini_cli_client).as_ref()
@@ -579,7 +596,7 @@ fn gemini_post(
 ) -> Result<serde_json::Value, HttpError> {
     let headers = [("Authorization", format!("Bearer {}", session.token()))];
     match http_post_json(url, &headers, body) {
-        Err(HttpError::Auth(code)) if !session.refreshed => {
+        Err(HttpError::Auth(code)) if !session.refreshed && gemini_cli_renewal() => {
             if !session.refresh() {
                 return Err(HttpError::Auth(code));
             }
@@ -606,11 +623,15 @@ pub fn fetch_gemini() -> ServiceStatus {
     };
     // Renew first when the file already says the token is done: cheaper than a
     // request that is certain to come back 401.
-    if session.needs_refresh() {
+    if gemini_cli_renewal() && session.needs_refresh() {
         session.refresh();
     }
 
-    let expired = "Login expired — run `gemini` once to refresh it.";
+    let expired = if gemini_cli_renewal() {
+        "Login expired — run `gemini` once to refresh it."
+    } else {
+        "Login expired — run `gemini` once to refresh it (or turn on Settings → Renew Gemini CLI login)."
+    };
     let (project, plan) = match gemini_post(
         &mut session,
         &format!("{GEMINI_API}:loadCodeAssist"),
@@ -768,22 +789,17 @@ fn parse_gemini_quota(v: &serde_json::Value) -> Vec<UsageWindow> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use serde_json::json;
-    /// A client pair with the right shape and nothing behind it.
-    fn fake_client() -> (String, String) {
-        (
-            format!(
-                "{}-{}.apps.googleusercontent.com",
-                123456789012u64, "abcdefghijklmnopqrstuvwxyz012345"
-            ),
-            // Spelled in two pieces for the same reason as the id above: the
-            // scanner looks for the whole `GOCSPX-…` prefix on one line.
-            format!("{}{}", "GOCS", "PX-abcdefghijklmnopqrstuvwx12"),
-        )
+    #[test]
+    fn gemini_renewal_is_off_until_switched_on() {
+        set_gemini_cli_renewal(false);
+        if env_nonempty("AI_USAGE_METER_GEMINI_RENEW").is_none() {
+            assert!(!gemini_cli_renewal());
+        }
+        set_gemini_cli_renewal(true);
+        assert!(gemini_cli_renewal());
+        set_gemini_cli_renewal(false);
     }
 
-    // ------------------------------------------------------------- Gemini
     #[test]
     fn gemini_plan_and_project() {
         let v = json!({

@@ -133,6 +133,9 @@ const settings = {
   lastShortcut: normalizeLastShortcut(localStorage.getItem("last-shortcut")),
   // Where the Antigravity row reads from.
   agSource: AG_SOURCES.includes(localStorage.getItem("agSource")) ? localStorage.getItem("agSource") : "auto",
+  // Off unless turned on: renewing the Gemini CLI login reads its OAuth client
+  // from the installed package and rewrites its credential file.
+  geminiRenew: localStorage.getItem("gemini-renew") === "1",
   // Per service, the window its ring / number / dock tile / tray bar show:
   // a window kind, or absent for Auto (the tightest one). Set by tapping the
   // window tag beside the number.

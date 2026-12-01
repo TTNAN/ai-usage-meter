@@ -310,6 +310,7 @@ async function boot() {
 
   invoke("set_tray_mode", { mode: settings.tray }).catch(() => {});
   invoke("set_antigravity_source", { source: settings.agSource }).catch(() => {});
+  invoke("set_gemini_renewal", { enabled: settings.geminiRenew }).catch(() => {});
   syncWindowPicks();
   syncLang();
   TAURI.event.listen("usage", (e) => setStatus(e.payload));
