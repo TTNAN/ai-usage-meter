@@ -175,11 +175,12 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
             return None;
         }
     }
+    // No readable timestamp means no way to tell how old the line is; skip it
+    // (the caller moves on to an earlier line) rather than call it fresh.
     let at = v
         .get("timestamp")
         .and_then(|t| t.as_str())
-        .and_then(parse_rfc3339)
-        .unwrap_or(now);
+        .and_then(parse_rfc3339)?;
     let age = now - at;
     if age > SESSION_MAX_AGE_SECS {
         return None;
@@ -360,6 +361,13 @@ mod tests {
     }
 
     #[test]
+    fn codex_session_line_without_timestamp_is_skipped() {
+        let line = r#"{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":37.0,"window_minutes":300,"resets_at":1795672800}}}}"#;
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert!(parse_codex_session_line(&v, 1_795_000_000).is_none());
+    }
+
+    #[test]
     fn codex_session_age_is_checked() {
         let line = r#"{"timestamp":"2026-11-20T06:00:00.000Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":37.0,"window_minutes":300,"resets_at":1795672800}}}}"#;
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -433,7 +441,7 @@ mod tests {
         assert!(codex_limit_reached(&json!({"allowed": false})));
         assert!(!codex_limit_reached(&json!({"allowed": true})));
         assert!(!codex_limit_reached(&json!({})));
-        let line = r#"{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","limit_reached":true,"primary":{"used_percent":100.0,"window_minutes":10080,"resets_in_seconds":7200}}}}"#;
+        let line = r#"{"timestamp":"1970-01-01T00:16:40Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","limit_reached":true,"primary":{"used_percent":100.0,"window_minutes":10080,"resets_in_seconds":7200}}}}"#;
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         let st = parse_codex_session_line(&v, 1000).unwrap();
         assert!(st.limit_reached);
