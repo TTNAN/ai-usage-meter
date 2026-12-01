@@ -15,21 +15,36 @@ import { syncDockColors, syncDockColorbar } from "./views/dock.js";
 const REPO = "https://github.com/TTNAN/ai-usage-meter";
 
 // The rows, in the order they are shown. A new provider joins this list.
-const ORDER = ["claude", "codex", "grok", "gemini", "copilot"];
+const ORDER = ["claude", "codex", "grok", "antigravity", "copilot"];
+
+// v0.9 renamed the Gemini row to Antigravity (Gemini CLI is now its fallback
+// source). Whatever was saved under the old id — a picked colour, the trend
+// history — moves across once, before anything below reads it.
+(function migrateGeminiId() {
+  for (const key of ["serviceColors", "usageHistory"]) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) || "null");
+      if (!raw || typeof raw !== "object" || !("gemini" in raw)) continue;
+      if (!("antigravity" in raw)) raw.antigravity = raw.gemini;
+      delete raw.gemini;
+      localStorage.setItem(key, JSON.stringify(raw));
+    } catch (_) {}
+  }
+})();
 
 const ACCENT_VAR = {
   claude: "--c-claude",
   codex: "--c-codex",
   grok: "--c-grok",
-  gemini: "--c-gemini",
+  antigravity: "--c-antigravity",
   copilot: "--c-copilot",
 };
 const ACCENT_FALLBACK = "--c-neutral";
 const accent = (id) => `var(${ACCENT_VAR[id] || ACCENT_FALLBACK})`;
 
-// Brand marks that carry their own colours (Gemini's four-colour spark) are
-// drawn as images; every other mark is a white glyph cut out with a CSS mask.
-const TILE_IMG = { gemini: "icons/gemini.svg" };
+// Brand marks that carry their own colours (Antigravity's full-colour arch)
+// are drawn as images; every other mark is a white glyph cut out with a mask.
+const TILE_IMG = { antigravity: "icons/antigravity.svg" };
 const tileGlyph = (id) => (TILE_IMG[id] ? `<img src="${TILE_IMG[id]}" alt="">` : "<i></i>");
 
 // The flat surface each service's squircle is painted in the Dock view — the
@@ -40,7 +55,7 @@ const TILE_BG = {
   codex: "#ffffff",
   claude: "#d97757",
   grok: "#0d0d10",
-  gemini: "#eff3fd",
+  antigravity: "#eff3fd",
   copilot: "#17252a",
 };
 
@@ -52,11 +67,14 @@ const CLI = {
   claude: "claude",
   codex: "codex login",
   grok: "grok login",
-  gemini: "gemini",
+  antigravity: "gemini",
   copilot: "gh auth login",
 };
 
-const LABEL = { claude: "Claude", codex: "ChatGPT", grok: "Grok", gemini: "Gemini", copilot: "Copilot" };
+const LABEL = { claude: "Claude", codex: "ChatGPT", grok: "Grok", antigravity: "Antigravity", copilot: "Copilot" };
+
+// Settings → Antigravity data: Auto (Antigravity, else Gemini CLI), or one of them.
+const AG_SOURCES = ["auto", "antigravity", "gemini_cli"];
 
 // 外观 — 跟随系统 / 深色 / 浅色. `theme` is kept in `localStorage`; `data-theme`
 // on <html> is what the stylesheet reads, and "auto" leaves the OS in charge
@@ -113,7 +131,28 @@ const settings = {
   shortcut: normalizeShortcut(localStorage.getItem("shortcut")),
   // The chord to turn back on after Off, so the choice isn't forgotten.
   lastShortcut: normalizeLastShortcut(localStorage.getItem("last-shortcut")),
+  // Where the Antigravity row reads from.
+  agSource: AG_SOURCES.includes(localStorage.getItem("agSource")) ? localStorage.getItem("agSource") : "auto",
+  // Per service, the window its ring / number / dock tile / tray bar show:
+  // a window kind, or absent for Auto (the tightest one). Set by tapping the
+  // window tag beside the number.
+  windowPick: loadWindowPick(),
 };
+
+function loadWindowPick() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("windowPick") || "{}");
+    const out = {};
+    if (raw && typeof raw === "object") {
+      for (const [id, kind] of Object.entries(raw)) {
+        if (typeof kind === "string" && kind && kind !== "auto") out[id] = kind;
+      }
+    }
+    return out;
+  } catch (_) {
+    return {};
+  }
+}
 // A shortcut that survived a restart is the one to come back to as well.
 if (settings.shortcut) rememberShortcut(settings.shortcut);
 
@@ -269,7 +308,7 @@ function sparkline(id, w = SPARK_W, h = SPARK_H) {
  *  something real to draw from. Copilot's monthly window barely moves, so it
  *  stays without a trend — exactly what a quiet service looks like. */
 function seedDemoHistory(kind) {
-  const BURN = { claude: 34, codex: 22, grok: 6, gemini: 28 }; // % per hour
+  const BURN = { claude: 34, codex: 22, grok: 6, antigravity: 28 }; // % per hour
   const now = Date.now();
   history = {};
   for (const s of demoStatus(kind)) {
@@ -301,8 +340,11 @@ function demoStatus(kind) {
       ? { id: "grok", label: "Grok", state: "not_connected", plan: null, windows: [], fetchedAt: now }
       : { id: "grok", label: "Grok", state: "mock", plan: "SuperGrok", fetchedAt: now,
           windows: [w("weekly", 87, 4 * 86400 + 2 * 3600, 604800)] },
-    { id: "gemini", label: "Gemini", state: "mock", plan: "Ultra", fetchedAt: now,
-      windows: [w("gemini_pro", 34, 5 * 3600 + 20 * 60, 0), w("gemini_flash", 12, 5 * 3600 + 20 * 60, 0)] },
+    { id: "antigravity", label: "Antigravity", state: "mock", plan: "Ultra", fetchedAt: now,
+      windows: [
+        w("ag_gemini_5h", 34, 3 * 3600 + 20 * 60, 18000), w("ag_gemini_weekly", 21, 4 * 86400 + 6 * 3600, 604800),
+        w("ag_3p_5h", 58, 1 * 3600 + 40 * 60, 18000), w("ag_3p_weekly", 44, 4 * 86400 + 6 * 3600, 604800),
+      ] },
     kind === "mixed"
       ? { id: "copilot", label: "Copilot", state: "expired", plan: "Individual", windows: [], fetchedAt: now,
           note: "Login expired" }
@@ -318,7 +360,7 @@ function demoStatus(kind) {
       id, label: LABEL[id], state: "unavailable", plan: null, windows: [], fetchedAt: now, note,
     });
     all[1] = down("codex", "Couldn't reach ChatGPT (timed out).");
-    all[3] = down("gemini", "Couldn't reach Gemini (HTTP 502).");
+    all[3] = down("antigravity", "Couldn't reach Antigravity (HTTP 502).");
   }
   if (kind === "changed") {
     // The service answered, but in a shape this app cannot read: the row and
@@ -338,10 +380,51 @@ async function invoke(cmd, args) {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const hasNumbers = (s) => (s.state === "connected" || s.state === "mock") && s.windows && s.windows.length;
-const peakUsed = (s) => Math.max(...s.windows.map((w) => w.usedPercent));
 const shown = (used) => (settings.mode === "used" ? used : Math.max(0, 100 - used));
-/** The window that binds first: highest usage. */
-const headline = (s) => s.windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
+/** The window that binds first: highest usage (the first one on a tie). */
+const tightest = (s) => s.windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
+/** The window a service's ring, number, dock tile and tray bar show: the one
+ *  pinned with its tag, else the tightest. The same rule as Rust's
+ *  `ServiceStatus::binding_window`. */
+const headline = (s) => {
+  const pick = settings.windowPick[s.id];
+  return (pick && s.windows.find((w) => w.kind === pick)) || tightest(s);
+};
+/** The headline window's usage — the number a service is shown and sorted by. */
+const peakUsed = (s) => headline(s).usedPercent;
+
+/** The windows a service's tag cycles through: Auto, then each in turn. */
+function cycleWindow(id) {
+  const s = store.status.find((x) => x.id === id);
+  if (!s || !hasNumbers(s) || s.windows.length < 2) return;
+  const kinds = s.windows.map((w) => w.kind);
+  const cur = settings.windowPick[id];
+  const at = cur ? kinds.indexOf(cur) : -1;
+  const next = at + 1 < kinds.length ? kinds[at + 1] : null;
+  if (next) settings.windowPick[id] = next;
+  else delete settings.windowPick[id];
+  localStorage.setItem("windowPick", JSON.stringify(settings.windowPick));
+  syncWindowPicks();
+}
+
+/** The tray bar is drawn in Rust: tell it which window each service shows. */
+function syncWindowPicks() {
+  if (PREVIEW) return;
+  invoke("set_window_picks", { picks: settings.windowPick }).catch(() => {});
+}
+
+/** The small tag naming the window a number belongs to. With more than one
+ *  window it is a button that cycles Auto → each window → Auto. */
+function windowTag(s, cls = "win-tag") {
+  if (!hasNumbers(s)) return "";
+  const w = headline(s);
+  const short = t("winShort")[w.kind] || t("win")[w.kind] || w.kind;
+  if (s.windows.length < 2) return `<span class="${cls} static">${esc(short)}</span>`;
+  const pinned = !!(settings.windowPick[s.id] && s.windows.some((x) => x.kind === settings.windowPick[s.id]));
+  const long = t("win")[w.kind] || short;
+  const title = pinned ? t("winTagPinned")(long) : t("winTagAuto")(long);
+  return `<button type="button" class="${cls}${pinned ? " pinned" : ""}" data-cycle="${esc(s.id)}" title="${esc(title)}" aria-label="${esc(s.label)} · ${esc(title)}">${esc(short)}</button>`;
+}
 
 function fmtDur(secs) {
   secs = Math.max(0, Math.round(secs));
@@ -496,6 +579,7 @@ export {
   PRESETS, HEX, CLI, LABEL, WEB_IDS, TAURI, PREVIEW, params, store, settings,
   THEMES, effectiveTheme, applyTheme, normalizeOpacity, applyOpacity,
   invoke, fitWindow, demoStatus, cap, hasNumbers, peakUsed, shown, headline,
+  tightest, cycleWindow, syncWindowPicks, windowTag, AG_SOURCES,
   fmtDur, fmtReset, fmtAbs, esc, withCode, fmtAgo,
   loadHistory, saveHistory, recordHistory, leftPercent, burnRate, etaSeconds,
   etaText, sparkline, seedDemoHistory,

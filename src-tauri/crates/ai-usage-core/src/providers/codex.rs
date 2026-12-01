@@ -30,6 +30,9 @@ fn codex_auth() -> Option<(String, Option<String>)> {
     Some((token, account))
 }
 
+/// The ChatGPT row is the one allowance Plus, Pro and Business plans share
+/// between ChatGPT and Codex (OpenAI Help Center 20001625, December 2026):
+/// token-measured, exposed to us only as percentages per window.
 pub(super) const CODEX_LABEL: &str = "ChatGPT";
 
 pub fn fetch_codex() -> ServiceStatus {
@@ -79,6 +82,8 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
         .filter(|p| !p.is_empty())
         .map(title_case);
     let windows = parse_codex(&v, now_unix());
+    let rl = v.get("rate_limit").filter(|r| r.is_object()).unwrap_or(&v);
+    let limit_reached = codex_limit_reached(rl);
     if windows.is_empty() {
         return ServiceStatus {
             state: State::Unavailable,
@@ -91,8 +96,41 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
         state: State::Connected,
         plan,
         windows,
+        limit_reached,
         ..base
     }
+}
+
+/// `rate_limit.limit_reached: true` or `allowed: false`: the shared allowance
+/// is used up right now, whatever a rounded percentage says.
+fn codex_limit_reached(rl: &serde_json::Value) -> bool {
+    rl.get("limit_reached").and_then(as_bool) == Some(true)
+        || rl.get("allowed").and_then(as_bool) == Some(false)
+}
+
+/// Which window this is, by its length — never by whether the service put it
+/// first or second: a Pro plan has no 5-hour window, so its `primary` can be
+/// the weekly one. Without a length, a reset more than five and a half hours
+/// away cannot belong to a 5-hour window either.
+fn codex_kind(secs: Option<i64>, reset_in: Option<i64>, fallback: &'static str) -> &'static str {
+    if secs.is_some() {
+        return kind_for_seconds(secs, fallback);
+    }
+    match reset_in {
+        Some(r) if r > 5 * 3600 + 1800 => match kind_for_seconds(Some(r), fallback) {
+            // A reset under a week away: the weekly window.
+            "period" if r < 8 * 86_400 => "weekly",
+            "session" => fallback,
+            k => k,
+        },
+        _ => fallback,
+    }
+}
+
+/// Shortest window first, so a 5-hour window always reads before the weekly
+/// one however the service ordered them.
+fn sort_codex_windows(windows: &mut [UsageWindow]) {
+    windows.sort_by_key(|w| w.window_seconds.unwrap_or(i64::MAX));
 }
 
 /// Newest Codex rate-limit snapshot from `<codex_home>/sessions/YYYY/MM/DD/rollout-*.jsonl`.
@@ -153,7 +191,7 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
             }
         }
         windows.push(UsageWindow {
-            kind: kind_for_seconds(secs, fallback),
+            kind: codex_kind(secs, resets_at.map(|r| r - now), fallback),
             used_percent: used.clamp(0.0, 100.0),
             resets_at,
             window_seconds: secs,
@@ -162,6 +200,7 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
     if windows.is_empty() {
         return None;
     }
+    sort_codex_windows(&mut windows);
     let plan = rl
         .get("plan_type")
         .and_then(|p| p.as_str())
@@ -177,6 +216,7 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
         fetched_at: at,
         stale: false,
         source: "session",
+        limit_reached: codex_limit_reached(rl),
     })
 }
 
@@ -254,16 +294,20 @@ fn parse_codex(v: &serde_json::Value, now: i64) -> Vec<UsageWindow> {
         let Some(used) = as_f64(w.get("used_percent")) else {
             continue;
         };
-        let secs = as_f64(w.get("limit_window_seconds")).map(|s| s as i64);
+        let secs = as_f64(w.get("limit_window_seconds"))
+            .map(|s| s as i64)
+            .or_else(|| as_f64(w.get("window_minutes")).map(|m| (m * 60.0) as i64))
+            .filter(|s| *s > 0);
         let resets_at = as_timestamp(w.get("reset_at"))
             .or_else(|| as_f64(w.get("reset_after_seconds")).map(|s| now + s as i64));
         out.push(UsageWindow {
-            kind: kind_for_seconds(secs, fallback),
+            kind: codex_kind(secs, resets_at.map(|r| r - now), fallback),
             used_percent: used.clamp(0.0, 100.0),
             resets_at,
             window_seconds: secs,
         });
     }
+    sort_codex_windows(&mut out);
     out
 }
 
@@ -310,6 +354,55 @@ mod tests {
         assert_eq!(st.windows[0].used_percent, 50.0);
         assert_eq!(st.windows[0].resets_at, Some(now - 60 + 600));
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn codex_classifies_windows_by_length_not_position() {
+        // Pro: no 5-hour window, the weekly one arrives as `primary`.
+        let v = json!({
+            "plan_type": "pro",
+            "rate_limit": {
+                "allowed": true, "limit_reached": false,
+                "primary_window": {"used_percent": 12, "limit_window_seconds": 604800, "reset_after_seconds": 86400},
+                "secondary_window": null
+            }
+        });
+        let w = parse_codex(&v, 1000);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].kind, "weekly");
+        assert!(!codex_limit_reached(&v["rate_limit"]));
+
+        // Swapped order and a 30-day window: sorted shortest first, named by length.
+        let v = json!({"rate_limit": {
+            "primary_window": {"used_percent": 40, "limit_window_seconds": 2592000, "reset_after_seconds": 9},
+            "secondary_window": {"used_percent": 70, "limit_window_seconds": 18000, "reset_after_seconds": 9}
+        }});
+        let w = parse_codex(&v, 1000);
+        assert_eq!(w.iter().map(|w| w.kind).collect::<Vec<_>>(), ["session", "monthly"]);
+        assert_eq!(w[0].used_percent, 70.0);
+
+        // No length at all: a reset days away is not a 5-hour window.
+        let v = json!({"rate_limit": {
+            "primary_window": {"used_percent": 5, "reset_after_seconds": 3 * 86400}
+        }});
+        assert_eq!(parse_codex(&v, 1000)[0].kind, "weekly");
+        let v = json!({"rate_limit": {
+            "primary_window": {"used_percent": 5, "reset_after_seconds": 3600}
+        }});
+        assert_eq!(parse_codex(&v, 1000)[0].kind, "session");
+    }
+
+    #[test]
+    fn codex_limit_reached_flags() {
+        assert!(codex_limit_reached(&json!({"limit_reached": true})));
+        assert!(codex_limit_reached(&json!({"allowed": false})));
+        assert!(!codex_limit_reached(&json!({"allowed": true})));
+        assert!(!codex_limit_reached(&json!({})));
+        let line = r#"{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","limit_reached":true,"primary":{"used_percent":100.0,"window_minutes":10080,"resets_in_seconds":7200}}}}"#;
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let st = parse_codex_session_line(&v, 1000).unwrap();
+        assert!(st.limit_reached);
+        assert_eq!(st.windows[0].kind, "weekly", "a weekly-only plan's primary window");
     }
 
     #[test]

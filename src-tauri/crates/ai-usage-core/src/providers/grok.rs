@@ -91,14 +91,6 @@ fn parse_grok(v: &serde_json::Value) -> Vec<UsageWindow> {
     }]
 }
 
-// ----------------------------------------------------------------- Gemini
-//
-// Gemini CLI and Google Antigravity both sign in with a Google account and
-// store the OAuth token at `~/.gemini/oauth_creds.json`. Their quota lives in
-// Google's Cloud Code Assist backend, per model rather than per time window:
-// one rolling allowance, each bucket with its own remaining fraction and
-// reset. `loadCodeAssist` names the plan, `retrieveUserQuota` the buckets.
-
 //   connected".
 const GROK_SIGNED_OUT_NOTE: &str = "grok.com sign-in expired.";
 const GROK_WEB_SHAPE_NOTE: &str =

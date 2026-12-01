@@ -201,16 +201,13 @@ pub(crate) fn low_quota_alerts(app: &AppHandle, status: &[ServiceStatus]) {
     if !state.notify_enabled.load(Ordering::Relaxed) {
         return;
     }
+    // Every window on its own, whichever one the row is showing: a 5-hour
+    // window running dry deserves a word even while the weekly one is pinned.
     let readings: Vec<notify::Reading> = status
         .iter()
         .filter(|s| s.state == SvcState::Connected && !s.stale)
-        .filter_map(|s| {
-            // The window that binds first, which is the row's bold number.
-            let w = s
-                .windows
-                .iter()
-                .max_by(|a, b| a.used_percent.total_cmp(&b.used_percent))?;
-            Some(notify::Reading {
+        .flat_map(|s| {
+            s.windows.iter().map(move |w| notify::Reading {
                 id: s.id,
                 label: s.label,
                 window: w.kind,
@@ -249,6 +246,7 @@ mod tests {
             fetched_at,
             stale: false,
             source: "api",
+            limit_reached: false,
         }
     }
 

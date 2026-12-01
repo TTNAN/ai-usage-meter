@@ -4,7 +4,7 @@
 
 # AI Usage Meter
 
-**Claude、ChatGPT（Codex）、Grok、Gemini、GitHub Copilot 的订阅额度，常驻菜单栏 / 系统托盘，一眼看清。**
+**Claude、ChatGPT（与 Codex 共用额度）、Grok、Antigravity、GitHub Copilot 的订阅额度，常驻菜单栏 / 系统托盘，一眼看清。**
 
 同一个应用，两种形态：**环图弹窗**看全局，**Dock 面板**把五家的数字和重置时间一次摊在眼前——随时切换，设置和配色两边通用。
 
@@ -31,16 +31,17 @@
 
 ## 亮点
 
-- **两种形态，一个应用** — Dock 视图顶上并排两个胶囊开关：「已用 / 剩余」和「环图 / Dock」，随时换。环图弹窗把每个窗口、每条倒计时摊开；Dock 面板是原版 Dock 的样子——五块品牌色圆角格（ChatGPT 白、Claude 陶土、Grok 墨黑、Gemini 浅白、Copilot 深墨绿）从深色托盘里微微探出上沿，一格一个服务：官方图标、`37 % 已用`、一条 3.5px 细进度条、`3h 08m 后重置`，格子下面还有一小条走势折线与 `~2h52m` 这样的预计用完时间。托盘下面一排是服务名，再往下是 `• ChatGPT · 已连接` 状态胶囊和「配色 / 贴边 / 刷新 / 退出」四个安静按钮——点「配色」当场展开服务配色抽屉，窗口自己长高。五个服务时 788px 宽，少几个就跟着收窄（[三家时 496px](docs/dock-fewer.png)），两个视图共用同一套设置和配色。
+- **两种形态，一个应用** — Dock 视图顶上并排两个胶囊开关：「已用 / 剩余」和「环图 / Dock」，随时换。环图弹窗把每个窗口、每条倒计时摊开；Dock 面板是原版 Dock 的样子——五块品牌色圆角格（ChatGPT 白、Claude 陶土、Grok 墨黑、Antigravity 浅白、Copilot 深墨绿）从深色托盘里微微探出上沿，一格一个服务：官方图标、`37 % 已用`、一条 3.5px 细进度条、`3h 08m 后重置`，格子下面是这一格显示的是哪个窗口的小标签（`5h`、`周`、`Claude/GPT · 5h`）、一小条走势折线与 `~2h52m` 这样的预计用完时间。托盘下面一排是服务名，再往下是 `• ChatGPT · 已连接` 状态胶囊和「配色 / 贴边 / 刷新 / 退出」四个安静按钮——点「配色」当场展开服务配色抽屉，窗口自己长高。五个服务时 788px 宽，少几个就跟着收窄（[三家时 496px](docs/dock-fewer.png)），两个视图共用同一套设置和配色。
 - **一眼看清最紧张的那一个** — 同心环总览 + 大号数字，直接告诉你哪家额度最先见底、多久后重置。连上几家就画几环：3 家是经典三环，4–5 家会自动加密环数、收细描边，一家都不落下。
 - **菜单栏图标本身就是仪表** — 三根小电量条实时显示额度最紧的三个服务（16px 的图标放三根最清楚）；macOS 上还可以在图标旁直接显示百分比。
-- **每个窗口都看得到** — Claude 的 5 小时 / 本周（以及 Opus、Sonnet 单独额度）、ChatGPT 里 Codex 的 5 小时 / 本周、Grok 的计费周期、Gemini 的 Pro / Flash 额度、Copilot 的高级请求和对话额度，各自带倒计时。
+- **每个窗口都看得到** — Claude 的 5 小时 / 本周（以及 Opus、Sonnet 单独额度）、ChatGPT 与 Codex 共用额度的 5 小时 / 本周（Pro 只有周额度）、Grok 的计费周期、Antigravity 两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周、Copilot 的高级请求和对话额度，各自带倒计时。
+- **主数字默认看最紧的窗口，点一下可以换** — 每个服务的主环、主数字、Dock 格子和菜单栏小条，默认显示剩余最少的那个窗口，旁边一枚小标签写明是哪个（`5h`、`周`，Antigravity 还带额度池，如 `Claude/GPT · 5h`）。点标签就在「自动（最紧）→ 5h → 周 → … → 自动」之间轮换，按服务分别记住；只有一个窗口的服务标签不可点。低额度提醒照旧按每个窗口分别判断。
 - **额度在往哪走也看得见** — 每行记一小段本机历史，用一条 36×12 的迷你折线画出走势；按最近的速度估算「约多久用完」，只在真的会在重置前来得及用完时才写出来，安静的额度不多占一行。
 - **快用完时会提前说话** — 哪家额度只剩 15% 时发一条系统通知，跌破 5% 再提醒一次；同一个窗口、同一档只提醒一次，重置后重新开始，设置里的「低额度提醒」可以关掉。通知跟着界面语言走（中文或英文）。
 - **全局快捷键** — 默认 `⌘⇧U` / `Ctrl+Shift+U`，在任何应用里都能唤出或收起弹窗；设置里可换成 `⌘⇧A`、录制自己的组合键（点“自定义”后直接按，`Esc` 取消），或关掉；被别的应用占用时会如实说明。
-- **更新检查不打扰** — 应用每天最多静默问一次 GitHub Releases（8 秒超时，失败就当没问过），有新版本时页脚版本号旁出现一枚安静的「v0.8.0 可用」胶囊，点击直达发布页；设置底部有「检查更新」可以随时手动问一次；哪家的接口变了、而新版本已经修好时，那一行会直接给出「更新到 vX.Y.Z」的入口。
+- **更新检查不打扰** — 应用每天最多静默问一次 GitHub Releases（8 秒超时，失败就当没问过），有新版本时页脚版本号旁出现一枚安静的「v0.9.1 可用」胶囊，点击直达发布页；设置底部有「检查更新」可以随时手动问一次；哪家的接口变了、而新版本已经修好时，那一行会直接给出「更新到 vX.Y.Z」的入口。
 - **订阅档位** — 自动识别 Max、Pro、Plus、SuperGrok、Ultra、Individual 等档位。
-- **零配置** — 直接复用 ChatGPT 桌面版（Codex）、Claude Code、Grok Build、Gemini CLI / Antigravity、GitHub CLI / Copilot CLI 已有的登录；只用 Claude / Grok 网页版或 App？在设置里登录一次账号就行。Gemini 的访问令牌一小时就过期，应用会拿 refresh token 自己续上并写回 `~/.gemini/oauth_creds.json`，不用再跑一次 `gemini`。
+- **零配置** — 直接复用 ChatGPT 桌面版（Codex）、Claude Code、Grok Build、Antigravity、GitHub CLI / Copilot CLI 已有的登录；只用 Claude / Grok 网页版或 App？在设置里登录一次账号就行。没装或没登录 Antigravity 时，Antigravity 一行自动改读 Gemini CLI 的登录（「设置 → Antigravity 数据源」可固定为 Antigravity 或 Gemini CLI）；Gemini CLI 的访问令牌一小时就过期，应用会拿 refresh token 自己续上并写回 `~/.gemini/oauth_creds.json`。
 - **实时跟着变** — 后台每 1 到 5 分钟自动重读，你在网页、App、命令行哪里用掉的额度都会同步显示。
 - **外观自己说了算** — 设置里可以把外观钉在「跟随系统 / 深色 / 浅色」上，原生窗口也跟着换；「面板透明度」40%–100% 只把面板背景调薄，文字和图标始终清晰。
 - **原生质感** — macOS 原生毛玻璃弹窗、跟随系统深浅色、点击图标弹出、失焦自动收起；Windows 上从托盘弹出，Linux（X11）上从托盘菜单打开。
@@ -90,7 +91,7 @@
 
 ## 安装
 
-从 [Releases](https://github.com/TTNAN/ai-usage-meter/releases/latest) 下载最新版 —— 当前 [v0.8.1](https://github.com/TTNAN/ai-usage-meter/releases/tag/v0.8.1)，macOS `.dmg`、Windows `.exe` 与 `.msi`、Linux `.deb` 与 `.AppImage` 都在里面：
+从 [Releases](https://github.com/TTNAN/ai-usage-meter/releases/latest) 下载最新版 —— 当前 [v0.9.0](https://github.com/TTNAN/ai-usage-meter/releases/tag/v0.9.0)，macOS `.dmg`、Windows `.exe` 与 `.msi`、Linux `.deb` 与 `.AppImage` 都在里面：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
@@ -105,7 +106,7 @@ xattr -cr "/Applications/AI Usage Meter.app"
 > [!TIP]
 > 应用尚未公证，所以首次打开被 macOS 拦下时，右键 → 打开，或者运行上面这行命令即可；之后就能正常双击启动了。
 >
-> Linux：`.deb` 用 `sudo apt install ./AI.Usage.Meter_0.8.1_amd64.deb` 安装；`.AppImage` 加 `chmod +x` 后直接运行（AppImage 需要 FUSE，或用 `--appimage-extract-and-run`）。Wayland 会话下没有全局快捷键，也不能贴边——这是 Wayland 的限制，应用会在设置里说明。
+> Linux：`.deb` 用 `sudo apt install ./AI.Usage.Meter_0.9.0_amd64.deb` 安装；`.AppImage` 加 `chmod +x` 后直接运行（AppImage 需要 FUSE，或用 `--appimage-extract-and-run`）。Wayland 会话下没有全局快捷键，也不能贴边——这是 Wayland 的限制，应用会在设置里说明。
 
 然后登录你在用的工具（用哪个登哪个，没登录的会显示「未连接」）：
 
@@ -114,12 +115,12 @@ xattr -cr "/Applications/AI Usage Meter.app"
 | Claude | 点 Claude 一行的「登录账号」（或 设置 → Claude 账号），登录 claude.ai | 已装 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 的话自动读取 |
 | ChatGPT（Codex 额度） | 在 [ChatGPT 桌面版](https://openai.com/chatgpt/download/) 里打开 Codex 并登录 | [Codex CLI](https://github.com/openai/codex) `codex login` |
 | Grok | 点 Grok 一行的「登录账号」（或 设置 → Grok 账号），登录 grok.com | 已装 [Grok Build](https://docs.x.ai/build/overview) 的话自动读取 |
-| Gemini | 登录一次 [Gemini CLI](https://github.com/google-gemini/gemini-cli)（运行 `gemini`） | 用 Google Antigravity 登录过的账号同样自动读取 |
+| Antigravity | 打开 [Google Antigravity](https://antigravity.google/) 用 Google 账号登录 | 没装 / 没登录 Antigravity 时，自动改读 [Gemini CLI](https://github.com/google-gemini/gemini-cli) 的登录（运行一次 `gemini`）；设置里可固定数据源 |
 | GitHub Copilot | 运行 `gh auth login`（GitHub CLI） | 已装 Copilot CLI 并用它登录过的话自动读取 |
 
 > Claude 网页版、桌面版、手机版和 Claude Code 共用同一份额度；Grok 网页版、App 和 Grok Build 也共用同一个每周额度池。所以登录任意一处，看到的都是同一个数字。登录窗口里如果 Google 登录被拦截，换邮箱登录即可。
 >
-> Gemini 用 `gemini-api-key` 或 Vertex AI 方式登录时没有可查的额度接口，这一行会说明原因，改用 Google 账号登录即可；Copilot 读取的是 GitHub 账号的 Copilot 订阅（个人版、商业版都行），订阅失效时会提示续订。
+> 走 Gemini CLI 备用来源时，若 Gemini CLI 用 `gemini-api-key` 或 Vertex AI 方式登录，就没有可查的额度接口，这一行会说明原因，改用 Google 账号登录即可；Copilot 读取的是 GitHub 账号的 Copilot 订阅（个人版、商业版都行），订阅失效时会提示续订。
 
 ## 快捷键
 
@@ -138,9 +139,10 @@ xattr -cr "/Applications/AI Usage Meter.app"
 | 服务 | 接口 | 凭证位置 | 轮询 |
 | --- | --- | --- | --- |
 | Claude | `GET api.anthropic.com/api/oauth/usage` | macOS 钥匙串 `Claude Code-credentials`，或 `~/.claude/.credentials.json` | 5 分钟 |
-| ChatGPT（Codex） | `GET chatgpt.com/backend-api/wham/usage`；读不到登录或请求失败时，改读 `~/.codex/sessions` 里最近一次会话记录的额度 | `~/.codex/auth.json`（ChatGPT 桌面版与 Codex CLI 共用，支持 `$CODEX_HOME`） | 1 分钟 |
+| ChatGPT（与 Codex 共用额度） | `GET chatgpt.com/backend-api/wham/usage`；读不到登录或请求失败时，改读 `~/.codex/sessions` 里最近一次会话记录的额度。窗口按时长识别（约 5 小时 / 7 天 / 30 天），不按返回顺序；`limit_reached` / `allowed: false` 时标明「额度已用尽」 | `~/.codex/auth.json`（ChatGPT 桌面版与 Codex CLI 共用，支持 `$CODEX_HOME`） | 1 分钟 |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing` | `~/.grok/auth.json`（支持 `$GROK_HOME`） | 5 分钟 |
-| Gemini | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` 取档位，`:retrieveUserQuota` 取每个模型的剩余额度；令牌过期时先 `POST oauth2.googleapis.com/token` 续期再重试一次 | `~/.gemini/oauth_creds.json`（支持 `$GEMINI_HOME`，Gemini CLI / Antigravity 共用） | 5 分钟 |
+| Antigravity | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`（`ideType: ANTIGRAVITY`）取项目与档位，`POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` 取两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周剩余比例，读不到时退回 `:fetchAvailableModels` 的逐模型额度 | Antigravity 自己的 `state.vscdb`（macOS `~/Library/Application Support/Antigravity/User/globalStorage/`，Windows `%APPDATA%\Antigravity\…`，Linux `~/.config/Antigravity/…`），只读打开，只取未过期的访问令牌 | 5 分钟 |
+| Antigravity → Gemini CLI 备用 | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` 取档位，`:retrieveUserQuota` 取每个模型的剩余额度；令牌过期时先 `POST oauth2.googleapis.com/token` 续期再重试一次 | `~/.gemini/oauth_creds.json`（支持 `$GEMINI_HOME`） | 5 分钟 |
 | GitHub Copilot | `GET api.github.com/copilot_internal/user` | GitHub OAuth Token：`$GH_TOKEN` / `$GITHUB_TOKEN`、`gh` 的 `hosts.yml`、Copilot CLI 的 `hosts.json`，最后回退到 `gh auth token` | 5 分钟 |
 | Claude 网页账号 | `GET claude.ai/api/organizations/{org}/usage` | 应用内登录窗口的 claude.ai 会话 | 3 分钟 |
 | Grok 网页账号 | grok.com 用量页自己请求的 `GetGrokCreditsConfig` | 应用内登录窗口的 grok.com 会话 | 5 分钟 |
@@ -148,15 +150,17 @@ xattr -cr "/Applications/AI Usage Meter.app"
 网页账号的请求在一个隐藏的窗口里、在对方网站自己的页面内发出（和你在浏览器里打开用量页一样），结果交回应用后显示。会话 cookie 只留在应用自己的浏览器存储里，不会被读出、复制或发往别处；在设置里点「已登录」即可退出并清除。
 
 > [!NOTE]
-> 2026 年 7 月起 Codex 桌面版并入了 ChatGPT 桌面版，所以这一行叫 ChatGPT。它显示的是 **Codex 的用量额度**，不是 ChatGPT 聊天的额度，两者分开计算。
+> 2026 年 7 月起 Codex 桌面版并入了 ChatGPT 桌面版，所以这一行叫 ChatGPT。按 OpenAI 帮助中心的说明（文章 20001625），从 2026 年 12 月起 Plus / Pro / Business 的 ChatGPT 与 Codex **共用同一份按 token 计量的额度**（Instant 聊天不计入），所以这一行就是这份共用额度。OpenAI 只公开百分比、不公开 token 总量，这里也只显示百分比。
+>
+> Antigravity 一行读的是 Antigravity 自己「模型额度」页上的两个额度池，接口同样是非官方的、根据开源项目的逆向文档实现；某个窗口没有返回剩余比例时就不显示它，不会当成满额或用尽。
 >
 > Claude 和 Grok 两行，CLI 登录和网页账号都能用，两者都有时优先用 CLI，读不到再用网页账号。
 
 ## 隐私
 
 - 凭证只在发请求的那一刻从本机读取，只发给它所属的那家服务，不落盘、不上传。
-- 只发查询用量的请求（Gemini 用的是官方 CLI 自己的两个 POST 查询接口），不会改动你的账号或 CLI 配置文件。唯一会写回本机的，是 Gemini 令牌续期后 `~/.gemini/oauth_creds.json` 里的 `access_token` 和 `expiry_date` 两个字段，其余内容原样保留。
-- Gemini 续期用的是 Gemini CLI 自己的 OAuth 客户端，它不属于这个项目，因此本仓库不收录：续期时从你本机已安装的 `@google/gemini-cli` 包里读取（`oauth_creds.json` 自带时就先用它自己的），也可以用 `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` 指定。找不到就只显示「请重新登录」，不会去猜。
+- 只发查询用量的请求（Antigravity / Gemini CLI 用的是它们自己的 POST 查询接口），不会改动你的账号或 CLI 配置文件。Antigravity 的 `state.vscdb` 只读打开（被占用时读一份临时副本，读完即删），从不写回，也不使用其中的 refresh token——令牌过期时只提示打开一次 Antigravity。唯一会写回本机的，是 Gemini CLI 备用来源续期后 `~/.gemini/oauth_creds.json` 里的 `access_token` 和 `expiry_date` 两个字段，其余内容原样保留。
+- Gemini CLI 续期用的是 Gemini CLI 自己的 OAuth 客户端，它不属于这个项目，因此本仓库不收录：续期时从你本机已安装的 `@google/gemini-cli` 包里读取（`oauth_creds.json` 自带时就先用它自己的），也可以用 `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` 指定。找不到就只显示「请重新登录」，不会去猜。
 - 用量走势只存在本应用自己的 `localStorage` 里，不经过网络。
 - 没有服务器、没有统计、没有遥测。代码就这几千行，欢迎审阅：[`crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers)、[`web.rs`](src-tauri/src/web.rs)。
 
@@ -214,7 +218,8 @@ cd src-tauri && cargo test                        # 应用层（需要 Tauri 的
 ## 路线图
 
 - [x] 额度即将用尽时的系统通知
-- [x] 更多服务：Gemini CLI / Antigravity、GitHub Copilot
+- [x] 更多服务：Gemini CLI、GitHub Copilot
+- [x] Gemini 一行改为 Antigravity（Gemini CLI 作为备用来源）；每个服务可点标签切换主窗口；ChatGPT 按窗口时长识别（0.9.0）
 - [x] 用量走势迷你折线与「预计多久用完」
 - [x] 全局快捷键（`⌘⇧U` / `Ctrl+Shift+U`，或自己录制）
 - [x] 把 Dock 版并进同一个应用：环图 / Dock 双形态（0.7.0）
@@ -241,4 +246,4 @@ cd src-tauri && cargo test                        # 应用层（需要 Tauri 的
 
 ## 许可证与商标
 
-[MIT](./LICENSE)。Claude 是 Anthropic 的商标；OpenAI / ChatGPT / Codex 是 OpenAI 的商标；Grok / xAI 是 xAI 的商标；Gemini / Google 是 Google 的商标；GitHub Copilot 是 GitHub 的商标。品牌图标仅用于标识对应服务，不代表任何背书：Gemini 用的是 Google 官方四色星芒（Wikimedia Commons `Google_Gemini_icon_2025.svg`），Copilot 用的是 GitHub Primer Octicons 的 `copilot-24.svg`，其余见图标来源说明。截图使用演示数据。
+[MIT](./LICENSE)。Claude 是 Anthropic 的商标；OpenAI / ChatGPT / Codex 是 OpenAI 的商标；Grok / xAI 是 xAI 的商标；Antigravity / Gemini / Google 是 Google 的商标；GitHub Copilot 是 GitHub 的商标。品牌图标仅用于标识对应服务，不代表任何背书：Antigravity 用的是 Google 官方全彩图标（antigravity.google 新闻素材页 `antigravity-icon__full-color.svg`），Copilot 用的是 GitHub Primer Octicons 的 `copilot-24.svg`，其余见图标来源说明。截图使用演示数据。

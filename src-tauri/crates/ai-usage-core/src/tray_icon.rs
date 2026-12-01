@@ -27,7 +27,7 @@ pub fn default_accent(id: &str) -> Option<[u8; 3]> {
         "claude" => [0xE0, 0x8A, 0x6B],  // clay
         "codex" => [0x6E, 0x9B, 0xFF],   // azure
         "grok" => [0xB3, 0x8C, 0xFF],    // violet
-        "gemini" => [0x3F, 0xC4, 0xD4],  // cyan
+        "antigravity" => [0x3F, 0xC4, 0xD4], // cyan
         "copilot" => [0x5F, 0xC2, 0x7E], // green
         _ => return None,
     })
@@ -287,15 +287,15 @@ mod tests {
     fn each_slot_uses_its_own_service_colour() {
         let none = no_custom();
         assert_eq!(
-            bar_colour(Some("gemini"), &none),
-            default_accent("gemini").unwrap()
+            bar_colour(Some("antigravity"), &none),
+            default_accent("antigravity").unwrap()
         );
         assert_eq!(
             bar_colour(Some("copilot"), &none),
             default_accent("copilot").unwrap()
         );
         assert_ne!(
-            bar_colour(Some("gemini"), &none),
+            bar_colour(Some("antigravity"), &none),
             bar_colour(Some("claude"), &none)
         );
         assert_eq!(bar_colour(None, &none), NEUTRAL_ACCENT);
@@ -304,23 +304,23 @@ mod tests {
 
     #[test]
     fn render_with_takes_the_apps_own_palette() {
-        // The Dock paints Gemini sky-blue where the popover paints it cyan: it
+        // The Dock paints Antigravity sky-blue where the popover paints it cyan: it
         // hands its palette to `render_with`, and the shared one is unchanged.
         let dock = |id: &str| match id {
-            "gemini" => Some([0x38, 0xBD, 0xF8]),
+            "antigravity" => Some([0x38, 0xBD, 0xF8]),
             other => default_accent(other),
         };
         let docked = ink(render_with(
             [None, Some(100.0), None],
-            [None, Some("gemini"), None],
+            [None, Some("antigravity"), None],
             false,
             &no_custom(),
             dock,
         ));
         assert_eq!(docked, [0x38, 0xBD, 0xF8]);
         assert_eq!(
-            bar_colour(Some("gemini"), &no_custom()),
-            default_accent("gemini").unwrap(),
+            bar_colour(Some("antigravity"), &no_custom()),
+            default_accent("antigravity").unwrap(),
             "plain render keeps the shared palette"
         );
         // An id the palette does not know still gets the neutral track colour.
@@ -335,11 +335,11 @@ mod tests {
         assert_eq!(unknown, NEUTRAL_ACCENT);
         // A colour the user picked still wins over either palette.
         let mut custom = CustomColors::new();
-        custom.insert("gemini".into(), [0xF5, 0xB0, 0x4C]);
+        custom.insert("antigravity".into(), [0xF5, 0xB0, 0x4C]);
         assert_eq!(
             ink(render_with(
                 [None, Some(100.0), None],
-                [None, Some("gemini"), None],
+                [None, Some("antigravity"), None],
                 false,
                 &custom,
                 dock,
@@ -353,8 +353,8 @@ mod tests {
         // A colour picked in Settings replaces that service's accent, and only
         // that service's.
         let mut custom = CustomColors::new();
-        custom.insert("gemini".into(), [0xF5, 0xB0, 0x4C]);
-        assert_eq!(bar_colour(Some("gemini"), &custom), [0xF5, 0xB0, 0x4C]);
+        custom.insert("antigravity".into(), [0xF5, 0xB0, 0x4C]);
+        assert_eq!(bar_colour(Some("antigravity"), &custom), [0xF5, 0xB0, 0x4C]);
         assert_eq!(
             bar_colour(Some("claude"), &custom),
             default_accent("claude").unwrap(),
@@ -393,7 +393,7 @@ mod tests {
             ("claude", Some(70.0)),
             ("codex", Some(55.0)),
             ("grok", Some(12.0)),
-            ("gemini", Some(88.0)),
+            ("antigravity", Some(88.0)),
             ("copilot", None),
         ];
         assert_eq!(
@@ -406,7 +406,7 @@ mod tests {
             ("claude", None),
             ("codex", Some(40.0)),
             ("grok", Some(90.0)),
-            ("gemini", None),
+            ("antigravity", None),
         ];
         assert_eq!(
             pick_slots(&items),
@@ -417,14 +417,14 @@ mod tests {
             ("claude", None),
             ("codex", Some(40.0)),
             ("grok", Some(90.0)),
-            ("gemini", Some(60.0)),
+            ("antigravity", Some(60.0)),
         ];
         assert_eq!(
             pick_slots(&items),
-            [Some("codex"), Some("gemini"), Some("grok")]
+            [Some("codex"), Some("antigravity"), Some("grok")]
         );
         // Nothing connected at all: the original three, all empty.
-        let items = [("claude", None), ("gemini", None)];
+        let items = [("claude", None), ("antigravity", None)];
         assert_eq!(pick_slots(&items), [Some("claude"), None, None]);
         assert_eq!(pick_slots(&[]), [None; 3]);
     }

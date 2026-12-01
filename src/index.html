@@ -60,6 +60,7 @@
         <footer class="dock-foot">
           <div class="logins" id="dock-logins"></div>
           <button class="update-pill" id="dock-update" type="button" hidden data-i18n-title="checkUpdate"></button>
+          <span class="demo-chip dock-demo" id="dock-demo" hidden data-i18n="demo">Demo data</span>
           <div class="foot-actions">
             <button id="dock-colors" type="button" data-i18n="dockColors" aria-expanded="false">Colors</button>
             <button id="dock-edge" type="button" data-i18n="dockEdgeBtn" data-i18n-title="dockEdge">Edge</button>
@@ -142,6 +143,14 @@
                 </span>
                 <small class="sc-note" id="shortcut-note" role="status" aria-live="polite" hidden></small>
               </span>
+            </div>
+            <div class="setting">
+              <span data-i18n="agSource">Antigravity data</span>
+              <div class="seg" data-setting="agSource">
+                <button type="button" data-value="auto" data-i18n="agAuto">Auto</button>
+                <button type="button" data-value="antigravity" data-i18n="agApp">Antigravity</button>
+                <button type="button" data-value="gemini_cli" data-i18n="agCli">Gemini CLI</button>
+              </div>
             </div>
             <label class="setting">
               <span data-i18n="lowQuota">Low-quota alerts</span>

@@ -1,5 +1,5 @@
-//! Usage providers: Claude, ChatGPT (Codex quota), Grok, Gemini and GitHub
-//! Copilot — shared by AI Usage Meter and AI Usage Meter Dock.
+//! Usage providers: Claude, ChatGPT (the shared ChatGPT + Codex allowance),
+//! Grok, Antigravity (with a Gemini CLI fallback) and GitHub Copilot — shared by AI Usage Meter and AI Usage Meter Dock.
 //!
 //! None of these services publishes an official "how much of my subscription
 //! is left" API. We read the same internal endpoints their own apps use,
@@ -10,9 +10,10 @@
 //! | Service | Endpoint | Credential |
 //! | ------- | -------- | ---------- |
 //! | Claude  | `GET https://api.anthropic.com/api/oauth/usage` | Claude Code OAuth token: macOS Keychain item `Claude Code-credentials`, else `~/.claude/.credentials.json` |
-//! | ChatGPT (Codex) | `GET https://chatgpt.com/backend-api/wham/usage`, falling back to the newest `token_count` event in `~/.codex/sessions` | `~/.codex/auth.json` (`$CODEX_HOME` respected; shared by Codex CLI and the ChatGPT desktop app) |
+//! | ChatGPT (shared ChatGPT + Codex allowance) | `GET https://chatgpt.com/backend-api/wham/usage`, falling back to the newest `token_count` event in `~/.codex/sessions` | `~/.codex/auth.json` (`$CODEX_HOME` respected; shared by Codex CLI and the ChatGPT desktop app) |
 //! | Grok    | `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` | Grok Build CLI: `~/.grok/auth.json` (`$GROK_HOME` respected) |
-//! | Gemini  | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` + `:retrieveUserQuota` | Gemini CLI / Antigravity: `~/.gemini/oauth_creds.json` (`$GEMINI_HOME` respected) |
+//! | Antigravity | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` + `:retrieveUserQuotaSummary` (falling back to `:fetchAvailableModels`) | The Google sign-in Antigravity keeps in its own `state.vscdb` (read-only) |
+//! | Antigravity → Gemini CLI fallback | `POST …/v1internal:loadCodeAssist` + `:retrieveUserQuota` | Gemini CLI: `~/.gemini/oauth_creds.json` (`$GEMINI_HOME` respected) |
 //! | Copilot | `GET https://api.github.com/copilot_internal/user` | GitHub OAuth token: `$GH_TOKEN` / `$GITHUB_TOKEN`, `gh` hosts.yml, the Copilot CLI's `hosts.json`, or `gh auth token` |
 //!
 //! Tokens are read at call time, held in memory only for the request, and
@@ -30,7 +31,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
     /// Stable key the UI localises: "session" | "weekly" | "weekly_opus" |
-    /// "weekly_sonnet" | "period".
+    /// "weekly_sonnet" | "monthly" | "period" | "ag_gemini_5h" |
+    /// "ag_gemini_weekly" | "ag_3p_5h" | "ag_3p_weekly" | …
     pub kind: &'static str,
     /// Percent of the window already USED, 0–100.
     pub used_percent: f64,
@@ -83,6 +85,9 @@ pub struct ServiceStatus {
     /// "session" (read from the CLI / desktop app's own latest session log;
     /// `fetched_at` is then the time of that session event).
     pub source: &'static str,
+    /// The service said this allowance is used up right now (ChatGPT's
+    /// `rate_limit.limit_reached` / `allowed: false`), whatever the percentages say.
+    pub limit_reached: bool,
 }
 
 impl ServiceStatus {
@@ -97,6 +102,7 @@ impl ServiceStatus {
             fetched_at: now_unix(),
             source: "api",
             stale: false,
+            limit_reached: false,
         }
     }
     fn with_note(mut self, note: impl Into<String>) -> Self {
@@ -109,6 +115,21 @@ impl ServiceStatus {
             .iter()
             .map(|w| w.used_percent)
             .fold(None, |acc, p| Some(acc.map_or(p, |a: f64| a.max(p))))
+    }
+    /// The window a row, a ring, a dock tile and the tray bar show for this
+    /// service: the one the user pinned (`pick`, a window `kind`) when the
+    /// service reports it, otherwise the binding one — least left, first wins
+    /// on a tie. `None` / `"auto"` mean the binding one.
+    pub fn binding_window(&self, pick: Option<&str>) -> Option<&UsageWindow> {
+        if let Some(kind) = pick.filter(|k| !k.is_empty() && *k != "auto") {
+            if let Some(w) = self.windows.iter().find(|w| w.kind == kind) {
+                return Some(w);
+            }
+        }
+        self.windows.iter().fold(None, |best: Option<&UsageWindow>, w| match best {
+            Some(b) if b.used_percent >= w.used_percent => Some(b),
+            _ => Some(w),
+        })
     }
     pub fn has_numbers(&self) -> bool {
         matches!(self.state, State::Connected | State::Mock) && !self.windows.is_empty()
@@ -379,6 +400,7 @@ fn kind_for_seconds(secs: Option<i64>, fallback: &'static str) -> &'static str {
     match secs {
         Some(s) if s <= 6 * 3600 => "session",
         Some(s) if (6 * 86_400..=8 * 86_400).contains(&s) => "weekly",
+        Some(s) if (27 * 86_400..=32 * 86_400).contains(&s) => "monthly",
         Some(_) => "period",
         None => fallback,
     }
@@ -389,6 +411,7 @@ fn kind_for_seconds(secs: Option<i64>, fallback: &'static str) -> &'static str {
 // Each service lives in its own module. Everything they share — the data
 // model, HTTP and credential-file helpers — stays here.
 
+mod antigravity;
 mod claude;
 mod codex;
 mod copilot;
@@ -400,12 +423,12 @@ mod test_bytes;
 
 use codex::CODEX_LABEL;
 use copilot::COPILOT_LABEL;
-use gemini::GEMINI_LABEL;
+use antigravity::ANTIGRAVITY_LABEL;
 
 pub use claude::{claude_from_web, fetch_claude};
 pub use codex::fetch_codex;
 pub use copilot::fetch_copilot;
-pub use gemini::fetch_gemini;
+pub use antigravity::{antigravity_source, fetch_antigravity, set_antigravity_source};
 pub use grok::{fetch_grok, grok_from_web};
 
 /// A claude.ai web report with `auth: false` means the saved session expired.
@@ -432,6 +455,7 @@ pub fn mock_status() -> Vec<ServiceStatus> {
         fetched_at: now,
         stale: false,
         source: "api",
+        limit_reached: false,
     };
     vec![
         mk(
@@ -459,12 +483,14 @@ pub fn mock_status() -> Vec<ServiceStatus> {
             vec![w("weekly", 57.0, 4 * 86_400 + 2 * 3600, 7 * 86_400)],
         ),
         mk(
-            "gemini",
-            GEMINI_LABEL,
+            "antigravity",
+            ANTIGRAVITY_LABEL,
             "Ultra",
             vec![
-                w("gemini_pro", 34.0, 5 * 3600 + 20 * 60, 0),
-                w("gemini_flash", 12.0, 5 * 3600 + 20 * 60, 0),
+                w("ag_gemini_5h", 34.0, 3 * 3600 + 20 * 60, 5 * 3600),
+                w("ag_gemini_weekly", 21.0, 4 * 86_400 + 6 * 3600, 7 * 86_400),
+                w("ag_3p_5h", 58.0, 3600 + 40 * 60, 5 * 3600),
+                w("ag_3p_weekly", 44.0, 4 * 86_400 + 6 * 3600, 7 * 86_400),
             ],
         ),
         mk(
@@ -492,13 +518,13 @@ pub fn fetch_one(id: &str) -> Option<ServiceStatus> {
         "claude" => Some(fetch_claude()),
         "codex" => Some(fetch_codex()),
         "grok" => Some(fetch_grok()),
-        "gemini" => Some(fetch_gemini()),
+        "antigravity" => Some(fetch_antigravity()),
         "copilot" => Some(fetch_copilot()),
         _ => None,
     }
 }
 
-pub const IDS: [&str; 5] = ["claude", "codex", "grok", "gemini", "copilot"];
+pub const IDS: [&str; 5] = ["claude", "codex", "grok", "antigravity", "copilot"];
 
 /// Fetch every service in parallel. `mock` forces demo data.
 pub fn fetch_all(mock: bool) -> Vec<ServiceStatus> {
@@ -555,6 +581,36 @@ mod tests {
             assert!(s.has_numbers());
             assert!(s.peak_used().is_some());
         }
+    }
+
+    #[test]
+    fn binding_window_is_the_tightest_unless_one_is_pinned() {
+        let w = |kind, used| UsageWindow {
+            kind,
+            used_percent: used,
+            resets_at: None,
+            window_seconds: None,
+        };
+        let mut s = ServiceStatus::new("claude", "Claude", State::Connected);
+        assert!(s.binding_window(None).is_none());
+        s.windows = vec![w("session", 20.0), w("weekly", 70.0), w("weekly_opus", 70.0)];
+        assert_eq!(s.binding_window(None).unwrap().kind, "weekly", "least left, first on a tie");
+        assert_eq!(s.binding_window(Some("auto")).unwrap().kind, "weekly");
+        assert_eq!(s.binding_window(Some("session")).unwrap().kind, "session");
+        assert_eq!(
+            s.binding_window(Some("ag_3p_5h")).unwrap().kind,
+            "weekly",
+            "a pin the service no longer reports falls back to the binding window"
+        );
+    }
+
+    #[test]
+    fn window_lengths_name_their_kind() {
+        assert_eq!(kind_for_seconds(Some(18_000), "weekly"), "session");
+        assert_eq!(kind_for_seconds(Some(604_800), "session"), "weekly");
+        assert_eq!(kind_for_seconds(Some(30 * 86_400), "session"), "monthly");
+        assert_eq!(kind_for_seconds(Some(86_400), "session"), "period");
+        assert_eq!(kind_for_seconds(None, "session"), "session");
     }
 
     #[test]

@@ -169,6 +169,28 @@ pub(crate) fn set_custom_colors(app: AppHandle, colors: HashMap<String, String>)
     update_tray(&app, &status);
 }
 
+/// Which window each service shows (tapping a row's window tag cycles it).
+/// Only the tray bar and its tooltip are drawn here; the page draws the rest.
+#[tauri::command]
+pub(crate) fn set_window_picks(app: AppHandle, picks: HashMap<String, String>) {
+    let state: State<AppState> = app.state();
+    *lock(&state.window_picks) = picks;
+    let status = lock(&state.cache).clone();
+    update_tray(&app, &status);
+}
+
+/// Settings → Antigravity data source: "auto" (Antigravity, else Gemini CLI),
+/// "antigravity" or "gemini_cli". The next refresh asks again straight away.
+#[tauri::command]
+pub(crate) fn set_antigravity_source(app: AppHandle, source: String) {
+    if source == ai_usage_core::providers::antigravity_source() {
+        return;
+    }
+    ai_usage_core::providers::set_antigravity_source(&source);
+    let state: State<AppState> = app.state();
+    lock(&state.last_fetch).remove("antigravity");
+}
+
 /// The "Tuck at screen edge" switch. Turning it off brings a tucked window
 /// back out before it stops applying.
 ///
