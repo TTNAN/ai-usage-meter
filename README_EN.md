@@ -8,7 +8,7 @@
 
 One app, two shapes: the **rings popover** for the full picture, the **dock panel** that puts all five services and their reset times in one place — switch anytime, with the same settings and colours on both.
 
-[中文](./README.md) · English
+[中文](./README.md) · English · [Website](https://usage.pvf.cc/)
 
 [![Build](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml/badge.svg)](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?include_prereleases&color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
@@ -220,6 +220,7 @@ Want another service (Cursor, Windsurf…)? Open an [issue](https://github.com/T
 - [x] Notifications when a limit is about to run out
 - [x] More services: Gemini CLI, GitHub Copilot
 - [x] The Gemini row becomes Antigravity (Gemini CLI as its fallback source); a clickable window tag per service; ChatGPT windows named by length (0.9.0)
+- [x] A new app icon: five bars, one per service, with the same mark in the popover header (0.9.0)
 - [x] Usage trend sparkline and a burn-rate ETA
 - [x] A global shortcut (`⌘⇧U` / `Ctrl+Shift+U`, or one you record)
 - [x] The Dock edition folded into one app: rings and dock views (0.7.0)
