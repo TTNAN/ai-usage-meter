@@ -338,10 +338,17 @@ fn main() {
             // rate low.
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
-                if !mock_mode() {
-                    web::poll_due(&handle, false);
+                // One bad answer must not end the poller for the rest of the
+                // session: a panic in a round is dropped and the next one runs.
+                let round = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if !mock_mode() {
+                        web::poll_due(&handle, false);
+                    }
+                    refresh_and_broadcast(&handle, false);
+                }));
+                if round.is_err() {
+                    eprintln!("poller round panicked; trying again next tick");
                 }
-                refresh_and_broadcast(&handle, false);
                 std::thread::sleep(TICK);
             });
             Ok(())

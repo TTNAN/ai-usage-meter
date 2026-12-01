@@ -82,8 +82,14 @@ pub(super) fn scan_proto(b: &[u8], path: &mut Vec<u64>, out: &mut ProtoScan, dep
                     path.pop();
                     return false;
                 };
-                let len = len as usize;
-                if i + len > b.len() {
+                // A length from the wire can be anything: compare it against
+                // what is left instead of adding it to the position (an
+                // overflow there panics, or wraps and slices out of range).
+                let Ok(len) = usize::try_from(len) else {
+                    path.pop();
+                    return false;
+                };
+                if len > b.len() - i {
                     path.pop();
                     return false;
                 }
@@ -123,10 +129,11 @@ pub(super) fn grpc_trailer_status(data: &[u8]) -> Option<i64> {
     while i + 5 <= data.len() {
         let flags = data[i];
         let len = u32::from_be_bytes([data[i + 1], data[i + 2], data[i + 3], data[i + 4]]) as usize;
-        let (start, end) = (i + 5, i + 5 + len);
-        if end > data.len() {
+        let start = i + 5;
+        if len > data.len() - start {
             return None;
         }
+        let end = start + len;
         if flags == 0x80 {
             let text = String::from_utf8_lossy(&data[start..end]);
             for line in text.lines() {
@@ -155,6 +162,22 @@ pub(super) fn grpc_trailer_status(data: &[u8]) -> Option<i64> {
 mod tests {
     use super::*;
     use crate::providers::test_bytes::*;
+
+    #[test]
+    fn scan_proto_survives_a_huge_length() {
+        // field 1, length-delimited, length 2^64-1 (ten-byte varint).
+        let mut b = vec![0x0a];
+        b.extend([0xff; 9]);
+        b.push(0x01);
+        let mut out = ProtoScan::default();
+        assert!(!scan_proto(&b, &mut Vec::new(), &mut out, 0));
+        // A length just past the end of the data is refused too.
+        let b = [0x0a, 0x05, 1, 2];
+        assert!(!scan_proto(&b, &mut Vec::new(), &mut out, 0));
+        // An 0xFFFFFFFF gRPC frame length is a short body, not a panic.
+        let frame = [0u8, 0xff, 0xff, 0xff, 0xff, 1, 2, 3];
+        assert_eq!(grpc_trailer_status(&frame), None);
+    }
 
     #[test]
     fn grpc_trailer_status_skips_a_line_it_cannot_read() {
