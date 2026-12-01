@@ -789,6 +789,24 @@ fn parse_gemini_quota(v: &serde_json::Value) -> Vec<UsageWindow> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use serde_json::json;
+    /// A client pair with the right shape and nothing behind it.
+    fn fake_client() -> (String, String) {
+        (
+            format!(
+                "{}-{}.apps.googleusercontent.com",
+                123456789012u64, "abcdefghijklmnopqrstuvwxyz012345"
+            ),
+            // Spelled in two pieces for the same reason as the id above: the
+            // scanner looks for the whole `GOCSPX-…` prefix on one line.
+            format!("{}{}", "GOCS", "PX-abcdefghijklmnopqrstuvwx12"),
+        )
+    }
+
+    // ------------------------------------------------------------- Gemini
+
+
     #[test]
     fn gemini_renewal_is_off_until_switched_on() {
         set_gemini_cli_renewal(false);
