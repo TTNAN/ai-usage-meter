@@ -19,7 +19,7 @@ that is what makes the arch read at 17 px. The same files live in
 ## App icon and tray icon (original, this project)
 
 - `app-icon.svg` / `app-icon-512.png` / `app-icon-1024.png` — graphite
-  squircle with three rounded bars in the service accents. The PNGs and
+  squircle with five rounded bars, one per service accent (coral, blue, violet, cyan, green). The PNGs and
   `src-tauri/icons/*` (icns, ico, png) are rendered from the same design.
 - The menu-bar / tray icon is **drawn at runtime** (`src-tauri/src/tray_icon.rs`):
   three tiny bars filled to the share of each quota that is left. On macOS it
