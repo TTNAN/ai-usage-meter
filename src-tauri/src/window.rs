@@ -415,15 +415,21 @@ pub(crate) fn toggle_window(app: &AppHandle) {
 
 /// Hold `keys` as the global shortcut, replacing whatever was held before.
 /// An empty string turns it off. A combination another app already owns comes
-/// back as an error — nothing crashes, and the previous shortcut stays gone
-/// only because the new one could not be registered.
+/// back as an error, and then the previous shortcut is still held: the new
+/// one is registered first and the old one released only once that worked.
 pub(crate) fn apply_shortcut(app: &AppHandle, keys: &str) -> Result<(), String> {
     let state: State<AppState> = app.state();
     let manager = app.global_shortcut();
-    let _ = manager.unregister_all();
-    *lock(&state.shortcut) = None;
     let keys = keys.trim();
+    let previous = lock(&state.shortcut).clone();
     if keys.is_empty() || keys.eq_ignore_ascii_case("off") {
+        if let Some(old) = &previous {
+            let _ = manager.unregister(old.as_str());
+        }
+        *lock(&state.shortcut) = None;
+        return Ok(());
+    }
+    if previous.as_deref() == Some(keys) {
         return Ok(());
     }
     // Wayland gives a key combination to no app it is not focused on. The X11
@@ -439,6 +445,9 @@ pub(crate) fn apply_shortcut(app: &AppHandle, keys: &str) -> Result<(), String> 
             }
         })
         .map_err(|e| format!("{keys}: {e}"))?;
+    if let Some(old) = &previous {
+        let _ = manager.unregister(old.as_str());
+    }
     *lock(&state.shortcut) = Some(keys.to_string());
     Ok(())
 }
