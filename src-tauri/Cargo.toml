@@ -3,7 +3,7 @@ name = "ai-usage-meter"
 version = "0.9.1"
 description = "See how much Claude, ChatGPT (Codex), Grok, Antigravity and GitHub Copilot quota you have left — as a rings popover or a compact dock bar, right from your menu bar / system tray."
 authors = ["TTNAN"]
-license = "MIT"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/TTNAN/ai-usage-meter"
 edition = "2021"
 rust-version = "1.90"
@@ -16,6 +16,7 @@ tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 ai-usage-core = { path = "crates/ai-usage-core" }
 # The update check only: one GET to the GitHub Releases API, same TLS setup
 # and system-proxy behaviour the core crate's requests use.

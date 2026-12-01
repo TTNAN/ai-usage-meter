@@ -11,9 +11,9 @@
 中文 · [English](./README_EN.md) · [官网](https://usage.pvf.cc/)
 
 [![Build](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml/badge.svg)](https://github.com/TTNAN/ai-usage-meter/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?include_prereleases&color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
+[![Release](https://img.shields.io/github/v/release/TTNAN/ai-usage-meter?color=6e9bff)](https://github.com/TTNAN/ai-usage-meter/releases/latest)
 ![Platforms](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-111?logo=tauri&logoColor=white)
-[![License](https://img.shields.io/badge/license-MIT-b38cff)](./LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-b38cff)](./LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.png" />
@@ -162,7 +162,7 @@ xattr -cr "/Applications/AI Usage Meter.app"
 - 只发查询用量的请求（Antigravity / Gemini CLI 用的是它们自己的 POST 查询接口），不会改动你的账号或 CLI 配置文件。Antigravity 的 `state.vscdb` 只读打开（被占用时读一份临时副本，读完即删），从不写回，也不使用其中的 refresh token——令牌过期时只提示打开一次 Antigravity。默认不写回任何东西；只有你打开「设置 → 续期 Gemini CLI 登录」（或设置环境变量 `AI_USAGE_METER_GEMINI_RENEW=1`）后，续期才会写回 `~/.gemini/oauth_creds.json` 里的 `access_token` 和 `expiry_date` 两个字段，其余内容原样保留。
 - Gemini CLI 续期（不打开上面的开关就不会发生）用的是 Gemini CLI 自己的 OAuth 客户端，它不属于这个项目，因此本仓库不收录：续期时从你本机已安装的 `@google/gemini-cli` 包里读取（`oauth_creds.json` 自带时就先用它自己的），也可以用 `GEMINI_CLI_OAUTH_CLIENT_ID` / `GEMINI_CLI_OAUTH_CLIENT_SECRET` 指定。找不到就只显示「请重新登录」，不会去猜。
 - 用量走势只存在本应用自己的 `localStorage` 里，不经过网络。
-- 没有服务器、没有统计、没有遥测。代码就这几千行，欢迎审阅：[`crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers)、[`web.rs`](src-tauri/src/web.rs)。
+- 没有服务器、没有统计、没有遥测。代码就这几千行，欢迎审阅：[`src-tauri/crates/ai-usage-core/src/providers/`](src-tauri/crates/ai-usage-core/src/providers)、[`web.rs`](src-tauri/src/web.rs)。
 
 ## 风险说明
 
@@ -247,4 +247,6 @@ cd src-tauri && cargo test                        # 应用层（需要 Tauri 的
 
 ## 许可证与商标
 
-[MIT](./LICENSE)。Claude 是 Anthropic 的商标；OpenAI / ChatGPT / Codex 是 OpenAI 的商标；Grok / xAI 是 xAI 的商标；Antigravity / Gemini / Google 是 Google 的商标；GitHub Copilot 是 GitHub 的商标。品牌图标仅用于标识对应服务，不代表任何背书：Antigravity 用的是 Google 官方全彩图标（antigravity.google 新闻素材页 `antigravity-icon__full-color.svg`），Copilot 用的是 GitHub Primer Octicons 的 `copilot-24.svg`，其余见图标来源说明。截图使用演示数据。
+本项目以 [GPL-3.0 或更高版本](./LICENSE) 授权（SPDX：`GPL-3.0-or-later`）。v0.9.1 及之前的版本以 MIT 许可证发布，这些已发布的版本仍按 MIT 使用；从 v0.9.2 起的代码按 GPL-3.0。品牌商标和第三方图标不属于本项目的授权范围，沿用各自的条款（见下）。
+
+Claude 是 Anthropic 的商标；OpenAI / ChatGPT / Codex 是 OpenAI 的商标；Grok / xAI 是 xAI 的商标；Antigravity / Gemini / Google 是 Google 的商标；GitHub Copilot 是 GitHub 的商标。品牌图标仅用于标识对应服务，不代表任何背书：Antigravity 用的是 Google 官方全彩图标（antigravity.google 新闻素材页 `antigravity-icon__full-color.svg`），Copilot 用的是 GitHub Primer Octicons 的 `copilot-24.svg`，其余见图标来源说明。截图使用演示数据。

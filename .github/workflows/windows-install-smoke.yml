@@ -13,17 +13,24 @@ jobs:
     name: Install + launch (Windows)
     runs-on: windows-latest
     steps:
+      - name: Version from tag
+        id: v
+        shell: pwsh
+        run: |
+          $num = "${{ inputs.version }}".TrimStart('v')
+          "num=$num" >> $env:GITHUB_OUTPUT
       - name: Download installer
         shell: pwsh
         run: |
-          $url = "https://github.com/TTNAN/ai-usage-meter/releases/download/${{ inputs.version }}/AI.Usage.Meter_0.9.1_x64-setup.exe"
+          $url = "https://github.com/TTNAN/ai-usage-meter/releases/download/${{ inputs.version }}/AI.Usage.Meter_${{ steps.v.outputs.num }}_x64-setup.exe"
           Invoke-WebRequest -Uri $url -OutFile setup.exe
           Get-Item setup.exe | Select-Object Name, Length
       - name: Install silently
         shell: pwsh
         run: |
-          Start-Process -FilePath .\setup.exe -ArgumentList '/S' -Wait
-          Write-Host "installer exit: $LASTEXITCODE"
+          $p = Start-Process -FilePath .\setup.exe -ArgumentList '/S' -Wait -PassThru
+          Write-Host "installer exit: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
       - name: Find installed exe
         shell: pwsh
         run: |

@@ -143,6 +143,11 @@ fn main() {
     };
 
     tauri::Builder::default()
+        // Must be first: a second launch hands over to the running app and
+        // exits, so there is never a second tray, poller or notifier.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_window(app);
+        }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
