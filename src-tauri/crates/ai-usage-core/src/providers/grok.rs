@@ -199,7 +199,7 @@ pub fn grok_from_web(report: &serde_json::Value, now: i64) -> ServiceStatus {
             ..base
         },
         GrokCredits::Empty => ServiceStatus {
-            state: State::Changed,
+            state: State::Unavailable,
             ..base
         }
         .with_note(GROK_WEB_EMPTY_NOTE),
@@ -407,9 +407,10 @@ mod tests {
         assert_eq!(st.state, State::Changed);
         assert!(st.note.unwrap().contains("API has probably changed"));
 
-        // A 200 carrying nothing at all.
+        // A 200 carrying nothing at all: retryable, not an API change.
         let st = grok_from_web(&json!({"b64": "", "grpc": "0"}), 0);
-        assert_eq!(st.state, State::Changed);
+        assert_eq!(st.state, State::Unavailable);
+        assert!(st.note.unwrap().contains("empty body"));
 
         // The request never got an answer.
         let st = grok_from_web(&json!({"error": "HTTP 502"}), 0);
