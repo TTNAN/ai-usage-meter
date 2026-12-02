@@ -247,6 +247,6 @@ cd src-tauri && cargo test                        # 应用层（需要 Tauri 的
 
 ## 许可证与商标
 
-本项目以 [GPL-3.0 或更高版本](./LICENSE) 授权（SPDX：`GPL-3.0-or-later`）。v0.9.1 及之前的版本以 MIT 许可证发布，这些已发布的版本仍按 MIT 使用；从 v0.9.2 起的代码按 GPL-3.0。品牌商标和第三方图标不属于本项目的授权范围，沿用各自的条款（见下）。
+本项目以 [GPL-3.0 或更高版本](./LICENSE) 授权（SPDX：`GPL-3.0-or-later`）。v0.9.1 及之前的版本以 MIT 许可证发布，这些已发布的版本仍按 MIT 使用；从 v0.9.2 起的代码按 GPL-3.0-or-later。品牌商标和第三方图标不属于本项目的授权范围，沿用各自的条款（见下）。
 
 Claude 是 Anthropic 的商标；OpenAI / ChatGPT / Codex 是 OpenAI 的商标；Grok / xAI 是 xAI 的商标；Antigravity / Gemini / Google 是 Google 的商标；GitHub Copilot 是 GitHub 的商标。品牌图标仅用于标识对应服务，不代表任何背书：Antigravity 用的是 Google 官方全彩图标（antigravity.google 新闻素材页 `antigravity-icon__full-color.svg`），Copilot 用的是 GitHub Primer Octicons 的 `copilot-24.svg`，其余见图标来源说明。截图使用演示数据。
