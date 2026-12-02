@@ -82,6 +82,10 @@ impl Alerts {
     /// escalates to "nearly out" when the number drops further, and either is
     /// forgotten once the window resets or the quota climbs back above
     /// [`WARN_LEFT`], so the next drop can speak again.
+    ///
+    /// Every reported window can alert, not only the one pinned in the
+    /// tray: a window running low limits the account whichever one the UI
+    /// happens to show. This is intended, not an oversight.
     pub fn due(&mut self, now: i64, readings: &[Reading], lang: &str) -> Vec<Alert> {
         // Windows that already reset start over.
         self.seen
