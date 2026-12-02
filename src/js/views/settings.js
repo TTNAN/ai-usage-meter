@@ -128,6 +128,14 @@ function bindSettings() {
     if (!PREVIEW) invoke("set_gemini_renewal", { enabled: settings.geminiRenew }).then(refresh).catch(() => {});
   });
 
+  const codexRenew = document.getElementById("codex-renew");
+  codexRenew.checked = settings.codexRenew;
+  codexRenew.addEventListener("change", () => {
+    settings.codexRenew = codexRenew.checked;
+    localStorage.setItem("codex-renew", settings.codexRenew ? "1" : "0");
+    if (!PREVIEW) invoke("set_codex_renewal", { enabled: settings.codexRenew }).then(refresh).catch(() => {});
+  });
+
   const hide = document.getElementById("hide-disconnected");
   hide.checked = settings.hideDisconnected;
   hide.addEventListener("change", () => {

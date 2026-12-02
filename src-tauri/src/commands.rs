@@ -203,6 +203,18 @@ pub(crate) fn set_gemini_renewal(app: AppHandle, enabled: bool) {
     lock(&state.last_fetch).remove("antigravity");
 }
 
+/// Settings → "Renew Codex CLI login": off unless the user turns it on. The
+/// next Codex refresh asks again straight away.
+#[tauri::command]
+pub(crate) fn set_codex_renewal(app: AppHandle, enabled: bool) {
+    if enabled == ai_usage_core::providers::codex_cli_renewal() {
+        return;
+    }
+    ai_usage_core::providers::set_codex_cli_renewal(enabled);
+    let state: State<AppState> = app.state();
+    lock(&state.last_fetch).remove("codex");
+}
+
 /// The "Tuck at screen edge" switch. Turning it off brings a tucked window
 /// back out before it stops applying.
 ///

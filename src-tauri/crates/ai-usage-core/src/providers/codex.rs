@@ -10,24 +10,10 @@ fn codex_home() -> Option<PathBuf> {
         .or_else(|| home_dir().map(|h| h.join(".codex")))
 }
 
-fn codex_auth() -> Option<(String, Option<String>)> {
-    if let Some(t) = env_nonempty("CODEX_ACCESS_TOKEN") {
-        return Some((t, env_nonempty("CHATGPT_ACCOUNT_ID")));
-    }
-    let auth = read_json_file(&codex_home()?.join("auth.json"))?;
-    let tokens = auth.get("tokens");
-    let token = tokens
-        .and_then(|t| t.get("access_token"))
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .or_else(|| find_string(&auth, &["access_token", "accessToken"]).map(str::to_string))?;
-    let account = tokens
-        .and_then(|t| t.get("account_id"))
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
-    Some((token, account))
+/// A token from the environment. No renewal: there is no login file to keep
+/// in step with, and nothing was read from one.
+fn codex_env_auth() -> Option<(String, Option<String>)> {
+    env_nonempty("CODEX_ACCESS_TOKEN").map(|t| (t, env_nonempty("CHATGPT_ACCOUNT_ID")))
 }
 
 /// The ChatGPT row is the one allowance Plus, Pro and Business plans share
@@ -43,10 +29,37 @@ const SESSION_MAX_AGE_SECS: i64 = 7 * 86_400;
 
 pub fn fetch_codex() -> ServiceStatus {
     let base = ServiceStatus::new("codex", CODEX_LABEL, State::NotConnected);
-    let api = match codex_auth() {
-        None => base
-            .with_note("Open Codex in the ChatGPT desktop app and sign in, or run `codex login`."),
+    let api = match codex_env_auth() {
+        // An env-provided token has no file to renew against: used as-is.
         Some((token, account)) => fetch_codex_api(base, &token, account),
+        None => match codex_home()
+            .map(|h| h.join("auth.json"))
+            .and_then(CodexSession::load)
+        {
+            None => base.with_note(
+                "Open Codex in the ChatGPT desktop app and sign in, or run `codex login`.",
+            ),
+            Some(mut session) => {
+                // Opt-in renewal: once shortly before expiry, once on a 401.
+                if codex_cli_renewal() && session.needs_refresh() {
+                    session.refresh();
+                }
+                let first = fetch_codex_api(
+                    ServiceStatus::new("codex", CODEX_LABEL, State::NotConnected),
+                    session.token(),
+                    session.account(),
+                );
+                if first.state == State::Expired && codex_cli_renewal() && session.refresh() {
+                    fetch_codex_api(
+                        ServiceStatus::new("codex", CODEX_LABEL, State::NotConnected),
+                        session.token(),
+                        session.account(),
+                    )
+                } else {
+                    first
+                }
+            }
+        },
     };
     // A rejected login (Expired) or an answer we cannot read (Changed) is
     // shown as it is: old numbers from a session log must not hide it.
@@ -60,6 +73,298 @@ pub fn fetch_codex() -> ServiceStatus {
         Some(session) => session,
         None => api,
     }
+}
+
+// ------------------------------------------------- Codex token renewal
+//
+// Codex CLI / the ChatGPT desktop app sign in with OpenAI's OAuth and keep
+// the tokens in `~/.codex/auth.json`. The access token is a short-lived JWT;
+// the refresh token renews it. The CLI renews on its own next run — between
+// runs the token goes stale and the usage call answers 401 for no reason the
+// user can see. Mirroring the Gemini flow: renewing is OFF by default and
+// only runs when the user switches it on (Settings → "Renew Codex login", or
+// `AI_USAGE_METER_CODEX_RENEW=1`); without it an expired token still just
+// says "open Codex once". When it runs: once shortly before expiry, once on
+// a 401. The write-back touches only access_token / expiry / refresh_token,
+// goes through a temp file renamed over the original, and keeps the file's
+// permissions.
+
+/// OpenAI's OAuth token endpoint.
+const OPENAI_TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
+/// Renew this long before the JWT actually expires, so a request that leaves
+/// a moment later still carries a valid token.
+const CODEX_REFRESH_MARGIN_MS: i64 = 120_000;
+
+static CODEX_RENEWAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_codex_cli_renewal(on: bool) {
+    CODEX_RENEWAL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn codex_cli_renewal() -> bool {
+    CODEX_RENEWAL.load(std::sync::atomic::Ordering::Relaxed)
+        || env_nonempty("AI_USAGE_METER_CODEX_RENEW").as_deref() == Some("1")
+}
+
+/// Redeeming the refresh token needs the OAuth client id Codex CLI signed in
+/// with. Like the Gemini flow, another party's client id is theirs to
+/// publish, not ours to embed: `$CODEX_CLI_OAUTH_CLIENT_ID` wins, otherwise
+/// the id is read out of the `codex` installation on this machine.
+fn codex_cli_client_id() -> Option<&'static String> {
+    static CLIENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    if let Some(c) = CLIENT.get() {
+        return Some(c);
+    }
+    let found = env_nonempty("CODEX_CLI_OAUTH_CLIENT_ID").or_else(codex_client_id_in_binary)?;
+    Some(CLIENT.get_or_init(|| found))
+}
+
+/// The installed `codex` binary carries the public client id it signs in
+/// with (an `app_...` string); the first plausible match wins.
+fn codex_client_id_in_binary() -> Option<String> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        for name in ["codex", "codex.exe"] {
+            let bin = dir.join(name);
+            let Ok(bytes) = fs::read(&bin) else {
+                continue;
+            };
+            if let Some(id) = find_app_client_id(&bytes) {
+                return Some(id);
+            }
+        }
+    }
+    None
+}
+
+fn find_app_client_id(bytes: &[u8]) -> Option<String> {
+    const PREFIX: &[u8] = b"app_";
+    let mut i = 0;
+    while i + PREFIX.len() < bytes.len() {
+        if &bytes[i..i + PREFIX.len()] == PREFIX {
+            let id: String = bytes[i..]
+                .iter()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_' || **b == b'-')
+                .map(|b| *b as char)
+                .collect();
+            if id.len() >= 24 {
+                return Some(id);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The expiry a JWT access token carries, in unix ms. `None` for tokens we
+/// cannot read — an unknown expiry is never treated as expired.
+fn jwt_expiry_ms(token: &str) -> Option<i64> {
+    let payload = token.split('.').nth(1)?;
+    let json = base64url_decode(payload)?;
+    let v: serde_json::Value = serde_json::from_slice(&json).ok()?;
+    v.get("exp").and_then(|e| e.as_i64()).map(|s| s * 1000)
+}
+
+/// Minimal base64url (no padding) decoder, for the JWT payload.
+fn base64url_decode(s: &str) -> Option<Vec<u8>> {
+    let mut table = [0xffu8; 256];
+    for (i, b) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+        .iter()
+        .enumerate()
+    {
+        table[*b as usize] = i as u8;
+    }
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let mut acc: u32 = 0;
+    let mut nbits = 0u32;
+    for b in s.bytes() {
+        let v = table[b as usize];
+        if v == 0xff {
+            return None;
+        }
+        acc = (acc << 6) | v as u32;
+        nbits += 6;
+        if nbits >= 8 {
+            nbits -= 8;
+            out.push((acc >> nbits) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// A token OpenAI just issued. The new expiry is read from the JWT itself.
+struct FreshCodexToken {
+    access_token: String,
+    /// Present only when OpenAI rotated it.
+    refresh_token: Option<String>,
+}
+
+/// One Codex CLI login, kept in step with `auth.json`.
+struct CodexSession {
+    path: PathBuf,
+    auth: serde_json::Value,
+    token: String,
+    account: Option<String>,
+    /// Whether this fetch already asked OpenAI for a new token, so a second
+    /// 401 is reported instead of triggering another call.
+    refreshed: bool,
+}
+
+impl CodexSession {
+    fn load(path: PathBuf) -> Option<Self> {
+        let auth = read_json_file(&path)?;
+        let tokens = auth.get("tokens");
+        let token = tokens
+            .and_then(|t| t.get("access_token"))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| find_string(&auth, &["access_token", "accessToken"]).map(str::to_string))?;
+        let account = tokens
+            .and_then(|t| t.get("account_id"))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Some(CodexSession {
+            path,
+            auth,
+            token,
+            account,
+            refreshed: false,
+        })
+    }
+
+    fn token(&self) -> &str {
+        &self.token
+    }
+
+    fn account(&self) -> Option<String> {
+        self.account.clone()
+    }
+
+    /// True when the JWT is past (or within two minutes of) its expiry.
+    fn needs_refresh(&self) -> bool {
+        jwt_expiry_ms(&self.token).map_or(false, |at| at - now_ms() <= CODEX_REFRESH_MARGIN_MS)
+    }
+
+    /// Ask OpenAI for a new access token once. Returns false when there is no
+    /// refresh token, no client to redeem it with, the request fails, or it
+    /// was already tried.
+    fn refresh(&mut self) -> bool {
+        if self.refreshed {
+            return false;
+        }
+        self.refreshed = true;
+        let Some(fresh) = renew_codex_token(&self.auth) else {
+            return false;
+        };
+        // The new token is usable either way; the file is only updated when
+        // it can be written cleanly.
+        if let Ok(updated) = update_codex_auth(&self.path, &fresh) {
+            self.auth = updated;
+        }
+        self.token = fresh.access_token;
+        true
+    }
+}
+
+/// Exchange the refresh token for a new access token. `None` when there is
+/// nothing to redeem it with or OpenAI refuses — never an error to the UI.
+fn renew_codex_token(auth: &serde_json::Value) -> Option<FreshCodexToken> {
+    let refresh_token = auth
+        .get("tokens")
+        .and_then(|t| t.get("refresh_token"))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| find_string(auth, &["refresh_token", "refreshToken"]).map(str::to_string))?;
+    let client_id = find_string(auth, &["client_id", "clientId"])
+        .map(str::to_string)
+        .or_else(|| codex_cli_client_id().cloned())?;
+    let form = [
+        ("client_id", client_id),
+        ("grant_type", "refresh_token".to_string()),
+        ("refresh_token", refresh_token),
+    ];
+    let v = http_post_form(OPENAI_TOKEN_URL, &form).ok()?;
+    let access_token = v
+        .get("access_token")
+        .and_then(|t| t.as_str())
+        .filter(|s| !s.is_empty())?
+        .to_string();
+    let refresh_token = v
+        .get("refresh_token")
+        .and_then(|t| t.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    Some(FreshCodexToken {
+        access_token,
+        refresh_token,
+    })
+}
+
+/// Write a renewed token back into `auth.json`, changing only access_token,
+/// refresh_token (when rotated) and any expiry fields already present —
+/// every other field stays exactly as the CLI left it. The write goes to a
+/// sibling temp file renamed over the original, so an interrupted run cannot
+/// leave a half-written login behind, and the file keeps its permissions.
+fn update_codex_auth(
+    path: &std::path::Path,
+    fresh: &FreshCodexToken,
+) -> Result<serde_json::Value, String> {
+    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut auth: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let new_expiry = jwt_expiry_ms(&fresh.access_token);
+    {
+        let root = auth
+            .as_object_mut()
+            .ok_or("auth.json is not a JSON object")?;
+        // The usual layout nests the tokens; a flat file is accepted too.
+        let obj = match root.get_mut("tokens").and_then(|t| t.as_object_mut()) {
+            Some(tokens) => tokens,
+            None => root,
+        };
+        obj.insert(
+            "access_token".into(),
+            serde_json::Value::String(fresh.access_token.clone()),
+        );
+        if let Some(token) = &fresh.refresh_token {
+            obj.insert(
+                "refresh_token".into(),
+                serde_json::Value::String(token.clone()),
+            );
+        }
+        // Expiry fields are only updated where the file already keeps them;
+        // none is invented.
+        if let Some(ms) = new_expiry {
+            for key in ["expires_at", "expiry_date", "expiryDate"] {
+                if let Some(slot) = obj.get_mut(key) {
+                    let was_ms = slot.as_f64().map_or(true, |n| n as i64 > 100_000_000_000);
+                    *slot = serde_json::json!(if was_ms { ms } else { ms / 1000 });
+                }
+            }
+        }
+    }
+    let body = serde_json::to_string_pretty(&auth).map_err(|e| e.to_string())?;
+    // A name of its own, so two renewals at once cannot write the same file.
+    let tmp = path.with_extension(format!(
+        "json.tmp.{}.{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    fs::write(&tmp, format!("{body}\n")).map_err(|e| e.to_string())?;
+    // The login file is private to the user; a fresh temp file would not be.
+    if let Ok(meta) = fs::metadata(path) {
+        let _ = fs::set_permissions(&tmp, meta.permissions());
+    }
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })?;
+    Ok(auth)
 }
 
 fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) -> ServiceStatus {
@@ -466,5 +771,149 @@ mod tests {
         assert_eq!(w[0].resets_at, Some(1600));
         assert_eq!(w[1].kind, "weekly");
         assert_eq!(w[1].resets_at, Some(1_770_526_799));
+    }
+
+    fn jwt(exp_secs: i64) -> String {
+        // header.payload.signature with a base64url payload carrying exp.
+        let payload = format!("{{\"exp\":{exp_secs}}}");
+        let b64 = base64url_encode_test(payload.as_bytes());
+        format!("header.{b64}.signature")
+    }
+
+    fn base64url_encode_test(bytes: &[u8]) -> String {
+        const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let b = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
+            let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+            out.push(T[(n >> 18) as usize & 63] as char);
+            out.push(T[(n >> 12) as usize & 63] as char);
+            if chunk.len() > 1 {
+                out.push(T[(n >> 6) as usize & 63] as char);
+            }
+            if chunk.len() > 2 {
+                out.push(T[n as usize & 63] as char);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn jwt_expiry_is_read_from_the_payload() {
+        let token = jwt(1_800_000_000);
+        assert_eq!(jwt_expiry_ms(&token), Some(1_800_000_000_000));
+        assert_eq!(jwt_expiry_ms("not-a-jwt"), None);
+        assert_eq!(jwt_expiry_ms("a.@@.c"), None);
+    }
+
+    #[test]
+    fn renewal_is_off_by_default() {
+        // No env override in tests: the flag starts false.
+        assert_eq!(
+            CODEX_RENEWAL.load(std::sync::atomic::Ordering::Relaxed),
+            false
+        );
+    }
+
+    #[test]
+    fn session_needs_refresh_near_expiry_only() {
+        let dir = std::env::temp_dir().join(format!("aum-codex-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("auth.json");
+        let soon = now_ms() / 1000 + 30; // expires in 30s: inside the margin
+        let later = now_ms() / 1000 + 86_400; // a day out: fine
+        for (exp, want) in [(soon, true), (later, false)] {
+            std::fs::write(
+                &path,
+                serde_json::json!({"tokens": {"access_token": jwt(exp), "refresh_token": "r", "account_id": "acct"}})
+                    .to_string(),
+            )
+            .unwrap();
+            let session = CodexSession::load(path.clone()).unwrap();
+            assert_eq!(session.needs_refresh(), want, "exp={exp}");
+            assert_eq!(session.account(), Some("acct".to_string()));
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn write_back_changes_only_token_fields_and_keeps_the_rest() {
+        let dir = std::env::temp_dir().join(format!("aum-codex-wb-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("auth.json");
+        let old = jwt(now_ms() / 1000 - 10);
+        let new = jwt(1_900_000_000);
+        std::fs::write(
+            &path,
+            serde_json::json!({
+                "OPENAI_API_KEY": null,
+                "tokens": {
+                    "id_token": "leave-me",
+                    "access_token": old,
+                    "refresh_token": "old-refresh",
+                    "account_id": "acct-1"
+                },
+                "last_refresh": "2026-01-01T00:00:00Z"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let fresh = FreshCodexToken {
+            access_token: new.clone(),
+            refresh_token: Some("new-refresh".to_string()),
+        };
+        let returned = update_codex_auth(&path, &fresh).unwrap();
+        let tokens = returned.get("tokens").unwrap();
+        assert_eq!(tokens.get("access_token").unwrap(), &new);
+        assert_eq!(tokens.get("refresh_token").unwrap(), "new-refresh");
+        assert_eq!(tokens.get("id_token").unwrap(), "leave-me");
+        assert_eq!(tokens.get("account_id").unwrap(), "acct-1");
+        assert_eq!(
+            returned.get("last_refresh").unwrap(),
+            "2026-01-01T00:00:00Z",
+            "fields outside the token set stay untouched"
+        );
+        // On-disk matches, with the original permissions.
+        let on_disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(on_disk, returned);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn write_back_without_rotation_keeps_the_refresh_token() {
+        let dir = std::env::temp_dir().join(format!("aum-codex-wb2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("auth.json");
+        std::fs::write(
+            &path,
+            serde_json::json!({"tokens": {"access_token": "a", "refresh_token": "keep"}})
+                .to_string(),
+        )
+        .unwrap();
+        let fresh = FreshCodexToken {
+            access_token: jwt(1_900_000_000),
+            refresh_token: None,
+        };
+        let returned = update_codex_auth(&path, &fresh).unwrap();
+        assert_eq!(returned["tokens"]["refresh_token"], "keep");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
