@@ -35,19 +35,24 @@ fn token_from_auth_json(auth: &serde_json::Value) -> Option<String> {
             if scope == "xai::api_key" || mode == Some("api_key") {
                 continue;
             }
-            let Some(key) = rec.get("key").and_then(|k| k.as_str()).filter(|k| !k.is_empty())
+            let Some(key) = rec
+                .get("key")
+                .and_then(|k| k.as_str())
+                .filter(|k| !k.is_empty())
             else {
                 continue;
             };
-            let at = rec.get("create_time").and_then(|t| t.as_str()).unwrap_or("");
+            let at = rec
+                .get("create_time")
+                .and_then(|t| t.as_str())
+                .unwrap_or("");
             if best.map_or(true, |(b, _)| at > b) {
                 best = Some((at, key));
             }
         }
     }
-    best.map(|(_, k)| k.to_string()).or_else(|| {
-        find_string(auth, &["access_token", "accessToken"]).map(str::to_string)
-    })
+    best.map(|(_, k)| k.to_string())
+        .or_else(|| find_string(auth, &["access_token", "accessToken"]).map(str::to_string))
 }
 
 /// What the row says when Grok answered, but in a shape this app cannot read.

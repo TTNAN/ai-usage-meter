@@ -822,7 +822,6 @@ mod tests {
 
     // ------------------------------------------------------------- Gemini
 
-
     #[test]
     fn gemini_renewal_is_off_until_switched_on() {
         set_gemini_cli_renewal(false);
