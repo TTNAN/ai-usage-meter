@@ -439,7 +439,11 @@ mod tests {
         // A genuinely new window (later reset) speaks again.
         assert_eq!(
             alerts
-                .due(3_060, &[reading("claude", "session", 4.0, Some(20_000))], EN)
+                .due(
+                    3_060,
+                    &[reading("claude", "session", 4.0, Some(20_000))],
+                    EN
+                )
                 .len(),
             1
         );

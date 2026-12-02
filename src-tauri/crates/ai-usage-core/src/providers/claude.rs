@@ -19,7 +19,12 @@ fn claude_credentials() -> Option<serde_json::Value> {
         // that stall the whole poll. On timeout fall through to the file.
         if let Some(text) = run_with_timeout(
             "/usr/bin/security",
-            &["find-generic-password", "-s", "Claude Code-credentials", "-w"],
+            &[
+                "find-generic-password",
+                "-s",
+                "Claude Code-credentials",
+                "-w",
+            ],
             Duration::from_secs(4),
         ) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {

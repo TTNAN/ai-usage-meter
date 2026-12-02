@@ -218,7 +218,8 @@ fn creds_from_items(items: &[(String, String)], now: i64) -> AgCreds {
     // without an expiry beside it: last resort.
     if let Some((_, value)) = items.iter().find(|(k, _)| k == AUTH_STATUS_KEY) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(value) {
-            if let Some(t) = find_string(&v, &["apiKey", "api_key", "accessToken", "access_token"]) {
+            if let Some(t) = find_string(&v, &["apiKey", "api_key", "accessToken", "access_token"])
+            {
                 push(t.to_string(), &mut creds);
             }
         }
@@ -348,8 +349,7 @@ fn load_creds(now: i64) -> Option<AgCreds> {
 // ---------------------------------------------------------------- fetch
 
 const NOT_SIGNED_IN: &str = "Open Antigravity and sign in with your Google account.";
-const SIGN_IN_AGAIN: &str =
-    "Antigravity sign-in expired — open Antigravity once to refresh it.";
+const SIGN_IN_AGAIN: &str = "Antigravity sign-in expired — open Antigravity once to refresh it.";
 
 fn fetch_from_app() -> ServiceStatus {
     let base = ServiceStatus::new("antigravity", ANTIGRAVITY_LABEL, State::NotConnected);
@@ -396,13 +396,18 @@ fn fetch_with_token(base: ServiceStatus, token: &str) -> Result<ServiceStatus, (
             plan,
             ..base
         }
-        .with_note("Antigravity didn't name a Cloud project for this account, so its quota can't be read."));
+        .with_note(
+            "Antigravity didn't name a Cloud project for this account, so its quota can't be read.",
+        ));
     };
     let body = serde_json::json!({ "project": project });
     let mut last_err: Option<String> = None;
     let mut answered = false;
     for (endpoint, parse) in [
-        ("retrieveUserQuotaSummary", parse_quota_summary as fn(&serde_json::Value) -> Vec<UsageWindow>),
+        (
+            "retrieveUserQuotaSummary",
+            parse_quota_summary as fn(&serde_json::Value) -> Vec<UsageWindow>,
+        ),
         ("fetchAvailableModels", parse_available_models),
     ] {
         for host in SUMMARY_BASES {
@@ -470,7 +475,10 @@ fn str_any(v: &serde_json::Value, keys: &[&str]) -> String {
 }
 
 fn pool_of(text: &str) -> Option<Pool> {
-    if ["claude", "gpt", "3p", "third"].iter().any(|n| text.contains(n)) {
+    if ["claude", "gpt", "3p", "third"]
+        .iter()
+        .any(|n| text.contains(n))
+    {
         Some(Pool::ThirdParty)
     } else if text.contains("gemini") {
         Some(Pool::Gemini)
@@ -501,7 +509,17 @@ fn remaining_fraction(b: &serde_json::Value) -> Option<f64> {
         ["remaining", "quota", "quotaInfo", "quota_info"]
             .iter()
             .filter_map(|k| b.get(*k).filter(|x| x.is_object()))
-            .find_map(|o| as_f64(get_any(o, &["remainingFraction", "remaining_fraction", "fraction", "value"])))
+            .find_map(|o| {
+                as_f64(get_any(
+                    o,
+                    &[
+                        "remainingFraction",
+                        "remaining_fraction",
+                        "fraction",
+                        "value",
+                    ],
+                ))
+            })
     };
     direct
         .or_else(nested)
@@ -525,9 +543,19 @@ fn disabled(b: &serde_json::Value) -> bool {
 
 const KINDS: [(Pool, Cadence, &str, i64); 4] = [
     (Pool::Gemini, Cadence::FiveHour, "ag_gemini_5h", 5 * 3600),
-    (Pool::Gemini, Cadence::Weekly, "ag_gemini_weekly", 7 * 86_400),
+    (
+        Pool::Gemini,
+        Cadence::Weekly,
+        "ag_gemini_weekly",
+        7 * 86_400,
+    ),
     (Pool::ThirdParty, Cadence::FiveHour, "ag_3p_5h", 5 * 3600),
-    (Pool::ThirdParty, Cadence::Weekly, "ag_3p_weekly", 7 * 86_400),
+    (
+        Pool::ThirdParty,
+        Cadence::Weekly,
+        "ag_3p_weekly",
+        7 * 86_400,
+    ),
 ];
 
 /// One measured bucket: (remaining, reset, is the pool's own canonical bucket).
@@ -557,14 +585,22 @@ fn parse_quota_summary(v: &serde_json::Value) -> Vec<UsageWindow> {
         .collect()
 }
 
-fn collect_buckets(v: &serde_json::Value, group: &str, slots: &mut [Option<Measured>; 4], depth: u32) {
+fn collect_buckets(
+    v: &serde_json::Value,
+    group: &str,
+    slots: &mut [Option<Measured>; 4],
+    depth: u32,
+) {
     if depth > 8 {
         return;
     }
     match v {
         serde_json::Value::Object(map) => {
             let name = {
-                let own = str_any(v, &["displayName", "display_name", "groupId", "group_id", "name"]);
+                let own = str_any(
+                    v,
+                    &["displayName", "display_name", "groupId", "group_id", "name"],
+                );
                 if own.is_empty() {
                     group.to_string()
                 } else {
@@ -597,12 +633,26 @@ fn place_bucket(b: &serde_json::Value, group: &str, slots: &mut [Option<Measured
         return;
     }
     let id = str_any(b, &["bucketId", "bucket_id", "id"]);
-    let label = format!("{id} {}", str_any(b, &["displayName", "display_name", "name"]));
+    let label = format!(
+        "{id} {}",
+        str_any(b, &["displayName", "display_name", "name"])
+    );
     let Some(pool) = pool_of(&label).or_else(|| pool_of(group)) else {
         return;
     };
-    let window = str_any(b, &["window", "cadence", "period", "windowType", "window_type"]);
-    let secs = as_f64(get_any(b, &["windowSeconds", "window_seconds", "durationSeconds", "duration_seconds"]));
+    let window = str_any(
+        b,
+        &["window", "cadence", "period", "windowType", "window_type"],
+    );
+    let secs = as_f64(get_any(
+        b,
+        &[
+            "windowSeconds",
+            "window_seconds",
+            "durationSeconds",
+            "duration_seconds",
+        ],
+    ));
     let cadence = cadence_of(&window)
         .or_else(|| match secs {
             Some(s) if s > 0.0 && s <= 6.0 * 3600.0 => Some(Cadence::FiveHour),
@@ -645,7 +695,9 @@ fn place_bucket(b: &serde_json::Value, group: &str, slots: &mut [Option<Measured
 /// availability, not measurement, so it is not taken as a quota.
 fn parse_available_models(v: &serde_json::Value) -> Vec<UsageWindow> {
     let models: Vec<(String, &serde_json::Value)> = match v.get("models") {
-        Some(serde_json::Value::Object(m)) => m.iter().map(|(k, x)| (k.to_ascii_lowercase(), x)).collect(),
+        Some(serde_json::Value::Object(m)) => {
+            m.iter().map(|(k, x)| (k.to_ascii_lowercase(), x)).collect()
+        }
         Some(serde_json::Value::Array(a)) => a.iter().map(|x| (String::new(), x)).collect(),
         _ => return Vec::new(),
     };
@@ -660,7 +712,9 @@ fn parse_available_models(v: &serde_json::Value) -> Vec<UsageWindow> {
             str_any(m, &["model", "modelId", "model_id", "id"]),
             str_any(m, &["displayName", "display_name", "label"])
         );
-        let Some(pool) = pool_of(&label) else { continue };
+        let Some(pool) = pool_of(&label) else {
+            continue;
+        };
         let Some(remaining) = remaining_fraction(m) else {
             continue;
         };
@@ -733,7 +787,9 @@ mod tests {
         const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut s = String::new();
         for c in bytes.chunks(3) {
-            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            let n = (c[0] as u32) << 16
+                | (*c.get(1).unwrap_or(&0) as u32) << 8
+                | *c.get(2).unwrap_or(&0) as u32;
             for i in 0..4 {
                 if i <= c.len() {
                     s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
@@ -795,17 +851,26 @@ mod tests {
             ),
         ];
         let creds = creds_from_items(&items, now);
-        assert_eq!(creds.tokens, vec!["ya29.unified".to_string(), "ya29.authstatus".to_string()]);
+        assert_eq!(
+            creds.tokens,
+            vec!["ya29.unified".to_string(), "ya29.authstatus".to_string()]
+        );
     }
 
     #[test]
     fn auth_status_alone_is_a_last_resort_token() {
-        let items = vec![(AUTH_STATUS_KEY.to_string(), r#"{"apiKey":"ya29.k","name":"X"}"#.to_string())];
+        let items = vec![(
+            AUTH_STATUS_KEY.to_string(),
+            r#"{"apiKey":"ya29.k","name":"X"}"#.to_string(),
+        )];
         let creds = creds_from_items(&items, 0);
         assert_eq!(creds.tokens, vec!["ya29.k".to_string()]);
         assert_eq!(creds_from_items(&[], 0), AgCreds::default());
         // Garbage is ignored, not a crash.
-        let items = vec![(PROTO_TOKEN_KEYS[0].to_string(), "not base64 at all!".to_string())];
+        let items = vec![(
+            PROTO_TOKEN_KEYS[0].to_string(),
+            "not base64 at all!".to_string(),
+        )];
         assert_eq!(creds_from_items(&items, 0), AgCreds::default());
     }
 
@@ -826,9 +891,17 @@ mod tests {
         let w = parse_quota_summary(&v);
         assert_eq!(
             w.iter().map(|w| w.kind).collect::<Vec<_>>(),
-            ["ag_gemini_5h", "ag_gemini_weekly", "ag_3p_5h", "ag_3p_weekly"]
+            [
+                "ag_gemini_5h",
+                "ag_gemini_weekly",
+                "ag_3p_5h",
+                "ag_3p_weekly"
+            ]
         );
-        let used: Vec<f64> = w.iter().map(|w| (w.used_percent * 1000.0).round() / 1000.0).collect();
+        let used: Vec<f64> = w
+            .iter()
+            .map(|w| (w.used_percent * 1000.0).round() / 1000.0)
+            .collect();
         assert_eq!(used, [25.0, 10.0, 80.0, 50.0]);
         assert_eq!(w[0].resets_at, parse_rfc3339("2026-12-01T10:00:00Z"));
         assert_eq!(w[0].window_seconds, Some(18_000));
@@ -850,7 +923,10 @@ mod tests {
             ]}
         ]}}});
         let w = parse_quota_summary(&v);
-        assert_eq!(w.iter().map(|w| w.kind).collect::<Vec<_>>(), ["ag_gemini_5h", "ag_3p_weekly"]);
+        assert_eq!(
+            w.iter().map(|w| w.kind).collect::<Vec<_>>(),
+            ["ag_gemini_5h", "ag_3p_weekly"]
+        );
         assert_eq!(w[0].used_percent, 50.0);
         assert_eq!(w[1].used_percent, 100.0, "a real zero is shown as used up");
 
@@ -873,9 +949,15 @@ mod tests {
         ]}]});
         let w = parse_quota_summary(&v);
         assert_eq!(w[0].kind, "ag_gemini_5h");
-        assert!((w[0].used_percent - 60.0).abs() < 1e-9, "least left without a canonical bucket");
+        assert!(
+            (w[0].used_percent - 60.0).abs() < 1e-9,
+            "least left without a canonical bucket"
+        );
         assert_eq!(w[1].kind, "ag_gemini_weekly");
-        assert!((w[1].used_percent - 20.0).abs() < 1e-9, "the pool's own weekly bucket");
+        assert!(
+            (w[1].used_percent - 20.0).abs() < 1e-9,
+            "the pool's own weekly bucket"
+        );
     }
 
     #[test]
@@ -888,7 +970,10 @@ mod tests {
             "gpt-oss-120b": {"displayName": "GPT-OSS 120B", "quotaInfo": {}}
         }});
         let w = parse_available_models(&v);
-        assert_eq!(w.iter().map(|w| w.kind).collect::<Vec<_>>(), ["ag_gemini", "ag_3p"]);
+        assert_eq!(
+            w.iter().map(|w| w.kind).collect::<Vec<_>>(),
+            ["ag_gemini", "ag_3p"]
+        );
         assert!((w[0].used_percent - 40.0).abs() < 1e-9);
         assert!((w[1].used_percent - 70.0).abs() < 1e-9);
         // Everything untouched may be availability, not quota: no numbers.
@@ -926,8 +1011,15 @@ mod tests {
         let before = fs::read(&path).unwrap();
         let items = read_state_items(&path).unwrap();
         assert_eq!(items.len(), 1);
-        assert_eq!(creds_from_items(&items, 0).tokens, vec!["ya29.db".to_string()]);
-        assert_eq!(fs::read(&path).unwrap(), before, "the database is left byte-for-byte as it was");
+        assert_eq!(
+            creds_from_items(&items, 0).tokens,
+            vec!["ya29.db".to_string()]
+        );
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            before,
+            "the database is left byte-for-byte as it was"
+        );
         fs::remove_dir_all(&dir).ok();
     }
 }
