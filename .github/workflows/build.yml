@@ -169,9 +169,66 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
+  # Install and launch the bundles the build job just produced, before they
+  # may reach a release: .msi via msiexec, .deb via dpkg, .dmg via hdiutil.
+  # Tray/window interaction still needs a real machine.
+  install-checks:
+    name: Install check (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows .msi
+            os: windows-latest
+          - name: Linux .deb
+            os: ubuntu-22.04
+          - name: macOS .dmg
+            os: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Install .msi silently and launch
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem -Recurse -Filter *.msi artifacts | Select-Object -First 1).FullName
+          if (-not $msi) { Write-Error "no .msi artifact"; exit 1 }
+          $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/quiet', '/norestart' -Wait -PassThru
+          Write-Host "msiexec exit: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $exe = (Get-ChildItem -Recurse -Filter "ai-usage-meter.exe" -Path $env:LOCALAPPDATA, $env:ProgramFiles, "${env:ProgramFiles(x86)}" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          if (-not $exe) { Write-Error "installed exe not found"; exit 1 }
+          Start-Process -FilePath $exe
+          Start-Sleep -Seconds 15
+          Get-Process -Name "ai-usage-meter" -ErrorAction Stop | Select-Object Id, ProcessName
+          Stop-Process -Name "ai-usage-meter" -Force -ErrorAction SilentlyContinue
+
+      - name: Install .deb and run smoke test
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-2 libxdo3
+          deb=$(find artifacts -name '*.deb' | head -1)
+          [ -n "$deb" ] || { echo "no .deb artifact"; exit 1; }
+          sudo dpkg -i "$deb" || sudo apt-get install -f -y
+          AI_USAGE_METER_MOCK=1 ai-usage-meter --smoke-test
+
+      - name: Mount .dmg
+        if: runner.os == 'macOS'
+        run: |
+          dmg=$(find artifacts -name '*.dmg' | head -1)
+          [ -n "$dmg" ] || { echo "no .dmg artifact"; exit 1; }
+          hdiutil attach "$dmg" -nobrowse -readonly
+          hdiutil detach "$(hdiutil info | grep 'AI Usage Meter' | awk '{print $1}' | head -1)" || true
+
   release:
     name: Release
-    needs: build
+    needs: [build, install-checks]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -193,3 +250,12 @@ jobs:
             artifacts/**/*.deb
             artifacts/**/*.AppImage
           generate_release_notes: true
+
+  # End-to-end: install and launch the installer the release just published.
+  windows-release-smoke:
+    name: Published-installer smoke (Windows)
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/windows-install-smoke.yml
+    with:
+      version: ${{ github.ref_name }}

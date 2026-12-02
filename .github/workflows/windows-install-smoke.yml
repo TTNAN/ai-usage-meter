@@ -7,6 +7,12 @@ on:
         description: "Release tag to test"
         required: true
         default: "v0.9.2"
+  workflow_call:
+    inputs:
+      version:
+        description: "Release tag to test"
+        required: true
+        type: string
 
 jobs:
   install-smoke:
