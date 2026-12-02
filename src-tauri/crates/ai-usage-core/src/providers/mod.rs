@@ -436,7 +436,7 @@ use copilot::COPILOT_LABEL;
 use antigravity::ANTIGRAVITY_LABEL;
 
 pub use claude::{claude_from_web, fetch_claude};
-pub use codex::fetch_codex;
+pub use codex::{codex_cli_renewal, fetch_codex, set_codex_cli_renewal};
 pub use copilot::fetch_copilot;
 pub use gemini::{gemini_cli_renewal, set_gemini_cli_renewal};
 pub use antigravity::{antigravity_source, fetch_antigravity, set_antigravity_source};

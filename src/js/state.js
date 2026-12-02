@@ -136,6 +136,7 @@ const settings = {
   // Off unless turned on: renewing the Gemini CLI login reads its OAuth client
   // from the installed package and rewrites its credential file.
   geminiRenew: localStorage.getItem("gemini-renew") === "1",
+  codexRenew: localStorage.getItem("codex-renew") === "1",
   // Per service, the window its ring / number / dock tile / tray bar show:
   // a window kind, or absent for Auto (the tightest one). Set by tapping the
   // window tag beside the number.
