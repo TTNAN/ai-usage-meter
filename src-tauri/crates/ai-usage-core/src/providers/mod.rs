@@ -110,7 +110,10 @@ impl ServiceStatus {
         self
     }
     /// Highest used-percent across all windows — the binding constraint.
-    pub fn peak_used(&self) -> Option<f64> {
+    /// Named `max_used_percent`, not `peak_used`: the JS side has its own
+    /// `peakUsed` with a different meaning, and the clash has already
+    /// confused a review.
+    pub fn max_used_percent(&self) -> Option<f64> {
         self.windows
             .iter()
             .map(|w| w.used_percent)
@@ -587,7 +590,7 @@ mod tests {
         for s in &all {
             assert_eq!(s.state, State::Mock);
             assert!(s.has_numbers());
-            assert!(s.peak_used().is_some());
+            assert!(s.max_used_percent().is_some());
         }
     }
 
