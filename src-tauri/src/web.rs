@@ -499,8 +499,11 @@ pub fn open_login(app: &AppHandle, id: &str) -> Result<(), String> {
 
     let app = app.clone();
     std::thread::spawn(move || {
-        // Up to 15 minutes to finish signing in.
-        for _ in 0..600 {
+        // Watch for as long as the window lives: it ends when the window
+        // closes, and a re-opened window (open_login focuses an existing one
+        // without spawning a new watcher) keeps its watcher. A 15-minute cap
+        // used to strand slow sign-ins.
+        loop {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             let Some(w) = app.get_webview_window(&label) else {
                 return;
