@@ -12,7 +12,7 @@
 //! | Claude  | `GET https://api.anthropic.com/api/oauth/usage` | Claude Code OAuth token: macOS Keychain item `Claude Code-credentials`, else `~/.claude/.credentials.json` |
 //! | ChatGPT (shared ChatGPT + Codex allowance) | `GET https://chatgpt.com/backend-api/wham/usage`, falling back to the newest `token_count` event in `~/.codex/sessions` | `~/.codex/auth.json` (`$CODEX_HOME` respected; shared by Codex CLI and the ChatGPT desktop app) |
 //! | Grok    | `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` | Grok Build CLI: `~/.grok/auth.json` (`$GROK_HOME` respected) |
-//! | Antigravity | `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` + `:retrieveUserQuotaSummary` (falling back to `:fetchAvailableModels`) | The Google sign-in Antigravity keeps in its own `state.vscdb` (read-only) |
+//! | Antigravity | `agy usage --json` (official, Antigravity CLI 1.5.22+), else `POST https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` + `:retrieveUserQuotaSummary` (falling back to `:fetchAvailableModels`) | `agy` keeps its own sign-in; else the Google sign-in Antigravity keeps in its own `state.vscdb` (read-only) |
 //! | Antigravity → Gemini CLI fallback | `POST …/v1internal:loadCodeAssist` + `:retrieveUserQuota` | Gemini CLI: `~/.gemini/oauth_creds.json` (`$GEMINI_HOME` respected) |
 //! | Copilot | `GET https://api.github.com/copilot_internal/user` | GitHub OAuth token: `$GH_TOKEN` / `$GITHUB_TOKEN`, `gh` hosts.yml, the Copilot CLI's `hosts.json`, or `gh auth token` |
 //!
@@ -31,7 +31,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
     /// Stable key the UI localises: "session" | "weekly" | "weekly_opus" |
-    /// "weekly_sonnet" | "monthly" | "period" | "ag_gemini_5h" |
+    /// "weekly_sonnet" | "weekly_fable" | "monthly" | "period" | "ag_gemini_5h" |
     /// "ag_gemini_weekly" | "ag_3p_5h" | "ag_3p_weekly" | …
     pub kind: &'static str,
     /// Percent of the window already USED, 0–100.

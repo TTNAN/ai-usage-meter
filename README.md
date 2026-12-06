@@ -34,7 +34,7 @@
 - **两种形态，一个应用** — Dock 视图顶上并排两个胶囊开关：「已用 / 剩余」和「环图 / Dock」，随时换。环图弹窗把每个窗口、每条倒计时摊开；Dock 面板是原版 Dock 的样子——五块品牌色圆角格（ChatGPT 白、Claude 陶土、Grok 墨黑、Antigravity 浅白、Copilot 深墨绿）从深色托盘里微微探出上沿，一格一个服务：官方图标、`37 % 已用`、一条 3.5px 细进度条、`3h 08m 后重置`，格子下面是这一格显示的是哪个窗口的小标签（`5h`、`周`、`Claude/GPT · 5h`）、一小条走势折线与 `~2h52m` 这样的预计用完时间。托盘下面一排是服务名，再往下是 `• ChatGPT · 已连接` 状态胶囊和「配色 / 贴边 / 刷新 / 退出」四个安静按钮——点「配色」当场展开服务配色抽屉，窗口自己长高。五个服务时 788px 宽，少几个就跟着收窄（[三家时 496px](docs/dock-fewer.png)），两个视图共用同一套设置和配色。
 - **一眼看清最紧张的那一个** — 同心环总览 + 大号数字，直接告诉你哪家额度最先见底、多久后重置。连上几家就画几环：3 家是经典三环，4–5 家会自动加密环数、收细描边，一家都不落下。
 - **菜单栏图标本身就是仪表** — 三根小电量条实时显示额度最紧的三个服务（16px 的图标放三根最清楚）；macOS 上还可以在图标旁直接显示百分比。
-- **每个窗口都看得到** — Claude 的 5 小时 / 本周（以及 Opus、Sonnet 单独额度）、ChatGPT 与 Codex 共用额度的 5 小时 / 本周（Pro 只有周额度）、Grok 的计费周期、Antigravity 两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周、Copilot 的高级请求和对话额度，各自带倒计时。
+- **每个窗口都看得到** — Claude 的 5 小时 / 本周（以及 Max、Ultra 单独的 Fable 周额度和 Opus、Sonnet 单独额度）、ChatGPT 与 Codex 共用额度的 5 小时 / 本周（Pro 只有周额度）、Grok 的计费周期、Antigravity 两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周、Copilot 的高级请求和对话额度，各自带倒计时。
 - **主数字默认看最紧的窗口，点一下可以换** — 每个服务的主环、主数字、Dock 格子和菜单栏小条，默认显示剩余最少的那个窗口，旁边一枚小标签写明是哪个（`5h`、`周`，Antigravity 还带额度池，如 `Claude/GPT · 5h`）。点标签就在「自动（最紧）→ 5h → 周 → … → 自动」之间轮换，按服务分别记住；只有一个窗口的服务标签不可点。低额度提醒照旧按每个窗口分别判断。
 - **额度在往哪走也看得见** — 每行记一小段本机历史，用一条 36×12 的迷你折线画出走势；按最近的速度估算「约多久用完」，只在真的会在重置前来得及用完时才写出来，安静的额度不多占一行。
 - **快用完时会提前说话** — 哪家额度只剩 15% 时发一条系统通知，跌破 5% 再提醒一次；同一个窗口、同一档只提醒一次，重置后重新开始，设置里的「低额度提醒」可以关掉。通知跟着界面语言走（中文或英文）。
@@ -138,10 +138,10 @@ xattr -cr "/Applications/AI Usage Meter.app"
 
 | 服务 | 接口 | 凭证位置 | 轮询 |
 | --- | --- | --- | --- |
-| Claude | `GET api.anthropic.com/api/oauth/usage` | macOS 钥匙串 `Claude Code-credentials`，或 `~/.claude/.credentials.json` | 5 分钟 |
+| Claude | `GET api.anthropic.com/api/oauth/usage`；按模型的周额度（Max、Ultra 单独的 Fable 周额度等）读 `limits[]` 里 `kind: weekly_scoped` 的条目，有它时以它为准 | macOS 钥匙串 `Claude Code-credentials`，或 `~/.claude/.credentials.json` | 5 分钟 |
 | ChatGPT（与 Codex 共用额度） | `GET chatgpt.com/backend-api/wham/usage`；读不到登录或请求失败时，改读 `~/.codex/sessions` 里最近一次会话记录的额度。窗口按时长识别（约 5 小时 / 7 天 / 30 天），不按返回顺序；`limit_reached` / `allowed: false` 时标明「额度已用尽」 | `~/.codex/auth.json`（ChatGPT 桌面版与 Codex CLI 共用，支持 `$CODEX_HOME`） | 1 分钟 |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing` | `~/.grok/auth.json`（支持 `$GROK_HOME`） | 5 分钟 |
-| Antigravity | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`（`ideType: ANTIGRAVITY`）取项目与档位，`POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` 取两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周剩余比例，读不到时退回 `:fetchAvailableModels` 的逐模型额度 | Antigravity 自己的 `state.vscdb`（macOS `~/Library/Application Support/Antigravity/User/globalStorage/`，Windows `%APPDATA%\Antigravity\…`，Linux `~/.config/Antigravity/…`），只读打开，只取未过期的访问令牌 | 5 分钟 |
+| Antigravity | 首选官方 `agy usage --json`（Antigravity CLI 1.5.22+，不开对话、不耗额度），读 `command.data.groups[].buckets[]` 的 `remaining_fraction` / `reset_time`；没装 `agy`、版本太旧、没登录或读不懂时，退回逆向接口：`POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`（`ideType: ANTIGRAVITY`）取项目与档位，`POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` 取两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周剩余比例，读不到时退回 `:fetchAvailableModels` 的逐模型额度 | `agy`：PATH、`~/.local/bin/agy`、`%LOCALAPPDATA%\agy\bin\agy.exe`、Homebrew，可用 `$AGY_PATH` 指定，登录由 CLI 自己管，本应用不碰令牌；逆向接口：Antigravity 自己的 `state.vscdb`（macOS `~/Library/Application Support/Antigravity/User/globalStorage/`，Windows `%APPDATA%\Antigravity\…`，Linux `~/.config/Antigravity/…`），只读打开，只取未过期的访问令牌 | 5 分钟 |
 | Antigravity → Gemini CLI 备用 | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` 取档位，`:retrieveUserQuota` 取每个模型的剩余额度；令牌过期时提示运行一次 `gemini`；打开「设置 → 续期 Gemini CLI 登录」后，先 `POST oauth2.googleapis.com/token` 续期再重试一次 | `~/.gemini/oauth_creds.json`（支持 `$GEMINI_HOME`） | 5 分钟 |
 | GitHub Copilot | `GET api.github.com/copilot_internal/user` | GitHub OAuth Token：`$GH_TOKEN` / `$GITHUB_TOKEN`、`gh` 的 `hosts.yml`、Copilot CLI 的 `hosts.json`，最后回退到 `gh auth token` | 5 分钟 |
 | Claude 网页账号 | `GET claude.ai/api/organizations/{org}/usage` | 应用内登录窗口的 claude.ai 会话 | 3 分钟 |

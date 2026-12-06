@@ -4,7 +4,16 @@
 //!
 //! Antigravity's own Model Quota screen shows two pools — Gemini models, and
 //! Claude / GPT models — each with a 5-hour and a weekly allowance, as a
-//! remaining fraction (1 = untouched). We read the same numbers:
+//! remaining fraction (1 = untouched). We read the same numbers.
+//!
+//! First choice: the official `agy usage --json` (Antigravity CLI 1.5.22+,
+//! 2026-12-02). It checks the account quota without starting a conversation
+//! or spending any, and prints `command.data.groups[].buckets[]` with an
+//! exact `remaining_fraction` and `reset_time` per bucket. It uses the sign-in
+//! the CLI shares with the Antigravity app; this app never sees a token.
+//!
+//! Fallback, when `agy` is missing, older than 1.5.22, signed out or answers
+//! something unreadable — the reverse-engineered route:
 //!
 //! 1. The access token from Antigravity's VS Code-style state database
 //!    (`…/Antigravity/User/globalStorage/state.vscdb`, table `ItemTable`),
@@ -353,6 +362,11 @@ const SIGN_IN_AGAIN: &str = "Antigravity sign-in expired — open Antigravity on
 
 fn fetch_from_app() -> ServiceStatus {
     let base = ServiceStatus::new("antigravity", ANTIGRAVITY_LABEL, State::NotConnected);
+    // The official CLI first; the internal endpoints below only when it
+    // can't answer.
+    if let Some(st) = fetch_from_agy(base.clone()) {
+        return st;
+    }
     let Some(creds) = load_creds(now_unix()) else {
         return base.with_note(NOT_SIGNED_IN);
     };
@@ -449,6 +463,110 @@ fn fetch_with_token(base: ServiceStatus, token: &str) -> Result<ServiceStatus, (
     })
 }
 
+// ------------------------------------------------------- agy usage --json
+
+/// How long `agy usage --json` may take. It answered in about 1.5 s in
+/// published tests; a hung CLI must not stall the poll.
+const AGY_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Where `agy` can be. A GUI app doesn't inherit the shell's PATH (macOS
+/// especially), so the official installer's own directories are tried too:
+/// `~/.local/bin/agy` (macOS / Linux), `%LOCALAPPDATA%\agy\bin\agy.exe`
+/// (Windows), and the Homebrew cask's links. `$AGY_PATH` overrides all.
+fn agy_candidates() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if let Some(p) = env_nonempty("AGY_PATH") {
+        out.push(p);
+    }
+    out.push("agy".into());
+    if cfg!(target_os = "windows") {
+        if let Some(local) = env_nonempty("LOCALAPPDATA") {
+            out.push(
+                PathBuf::from(local)
+                    .join("agy")
+                    .join("bin")
+                    .join("agy.exe")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    } else {
+        if let Some(home) = home_dir() {
+            out.push(
+                home.join(".local")
+                    .join("bin")
+                    .join("agy")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        out.push("/opt/homebrew/bin/agy".into());
+        out.push("/usr/local/bin/agy".into());
+    }
+    out
+}
+
+/// `Some` only when `agy usage --json` gave readable quota numbers. Anything
+/// else (no `agy`, an older one without `usage`, signed out, a non-success
+/// status, a new shape) is `None`, and the caller falls back.
+fn fetch_from_agy(base: ServiceStatus) -> Option<ServiceStatus> {
+    for program in agy_candidates() {
+        if program.contains(std::path::MAIN_SEPARATOR) && !std::path::Path::new(&program).is_file()
+        {
+            continue;
+        }
+        let Some(out) = run_with_timeout(&program, &["usage", "--json"], AGY_TIMEOUT) else {
+            continue;
+        };
+        // Whatever the CLI found, one answer is enough: don't run a second copy.
+        return parse_agy_usage(&out).map(|(windows, plan)| ServiceStatus {
+            state: State::Connected,
+            plan,
+            windows,
+            source: "agy",
+            ..base
+        });
+    }
+    None
+}
+
+/// `agy usage --json` stdout → the pool windows and, when it names one, the
+/// plan. Tolerates stray lines around the JSON object.
+fn parse_agy_usage(stdout: &str) -> Option<(Vec<UsageWindow>, Option<String>)> {
+    let v: serde_json::Value = serde_json::from_str(stdout.trim()).ok().or_else(|| {
+        let start = stdout.find('{')?;
+        let end = stdout.rfind('}')?;
+        serde_json::from_str(stdout.get(start..=end)?).ok()
+    })?;
+    if let Some(status) = v.get("status").and_then(|s| s.as_str()) {
+        if !status.eq_ignore_ascii_case("success") {
+            return None;
+        }
+    }
+    let data = v
+        .get("command")
+        .and_then(|c| c.get("data"))
+        .filter(|d| d.is_object())
+        .unwrap_or(&v);
+    let windows = parse_quota_summary(data);
+    if windows.is_empty() {
+        return None;
+    }
+    let plan = find_string(
+        data,
+        &[
+            "planName",
+            "plan_name",
+            "tierName",
+            "tier_name",
+            "subscriptionTier",
+            "subscription_tier",
+        ],
+    )
+    .map(str::to_string);
+    Some((windows, plan))
+}
+
 // ---------------------------------------------------------------- parse
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -528,12 +646,15 @@ fn remaining_fraction(b: &serde_json::Value) -> Option<f64> {
 
 fn reset_of(b: &serde_json::Value) -> Option<i64> {
     const KEYS: [&str; 4] = ["resetTime", "reset_time", "resetAt", "reset_at"];
-    as_timestamp(get_any(b, &KEYS)).or_else(|| {
-        ["remaining", "quota", "quotaInfo", "quota_info"]
-            .iter()
-            .filter_map(|k| b.get(*k))
-            .find_map(|o| as_timestamp(get_any(o, &KEYS)))
-    })
+    as_timestamp(get_any(b, &KEYS))
+        .or_else(|| {
+            ["remaining", "quota", "quotaInfo", "quota_info"]
+                .iter()
+                .filter_map(|k| b.get(*k))
+                .find_map(|o| as_timestamp(get_any(o, &KEYS)))
+        })
+        // An untouched pool reports 1970-01-01T00:00:00Z: no window running yet.
+        .filter(|t| *t > 0)
 }
 
 fn disabled(b: &serde_json::Value) -> bool {
@@ -1021,5 +1142,52 @@ mod tests {
             "the database is left byte-for-byte as it was"
         );
         fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn agy_usage_json_reads_the_four_pools() {
+        // Shape of `agy usage --json` (Antigravity CLI 1.5.22).
+        let out = r#"{"status":"SUCCESS","duration_seconds":0,"num_turns":0,
+            "usage":{"input_tokens":0,"output_tokens":0,"total_tokens":0},
+            "response":"gemini-weekly\t74%",
+            "command":{"data":{"groups":[
+              {"id":"gemini","description":"Gemini 4 Neon, Carbon, Hydrogen","buckets":[
+                {"id":"gemini-weekly","remaining_fraction":0.74606931,"reset_time":"2026-12-08T07:15:31Z"},
+                {"id":"gemini-5h","remaining_fraction":0.95359617,"reset_time":"2026-12-02T18:11:05Z"}]},
+              {"id":"3p","description":"Claude and GPT models","buckets":[
+                {"id":"3p-weekly","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"},
+                {"id":"3p-5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]}]}}}"#;
+        let (w, plan) = parse_agy_usage(out).unwrap();
+        assert_eq!(plan, None);
+        let kinds: Vec<_> = w.iter().map(|w| w.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                "ag_gemini_5h",
+                "ag_gemini_weekly",
+                "ag_3p_5h",
+                "ag_3p_weekly"
+            ]
+        );
+        assert!((w[1].used_percent - 25.393069).abs() < 1e-4);
+        assert!(w[1].resets_at.is_some());
+        // An untouched pool: 0 % used, no reset time (not 1970).
+        assert_eq!(w[3].used_percent, 0.0);
+        assert_eq!(w[3].resets_at, None);
+    }
+
+    #[test]
+    fn agy_usage_claude_bucket_names_and_stray_lines() {
+        let out = "note: update available\n{\"status\":\"SUCCESS\",\"command\":{\"data\":{\"groups\":[{\"buckets\":[{\"id\":\"claude-weekly\",\"remaining_fraction\":0.947,\"reset_time\":\"2026-12-09T16:17:41Z\"},{\"id\":\"claude-5h\",\"remaining_fraction\":0.8946,\"reset_time\":\"2026-12-02T21:17:41Z\"}]}]}}}\n";
+        let (w, _) = parse_agy_usage(out).unwrap();
+        let kinds: Vec<_> = w.iter().map(|w| w.kind).collect();
+        assert_eq!(kinds, ["ag_3p_5h", "ag_3p_weekly"]);
+    }
+
+    #[test]
+    fn agy_usage_failure_falls_back() {
+        assert!(parse_agy_usage(r#"{"status":"ERROR","response":"not signed in"}"#).is_none());
+        assert!(parse_agy_usage(r#"{"status":"SUCCESS","command":{"data":{}}}"#).is_none());
+        assert!(parse_agy_usage("Unknown command: usage").is_none());
     }
 }
