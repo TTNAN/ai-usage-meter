@@ -105,11 +105,12 @@ pub fn fetch_claude() -> ServiceStatus {
 
 fn parse_claude(v: &serde_json::Value) -> Vec<UsageWindow> {
     let mut out = Vec::new();
-    for (key, kind, secs) in [
-        ("five_hour", "session", 5 * 3600),
-        ("seven_day", "weekly", 7 * 86_400),
-        ("seven_day_opus", "weekly_opus", 7 * 86_400),
-        ("seven_day_sonnet", "weekly_sonnet", 7 * 86_400),
+    for (key, kind) in [
+        ("five_hour", "session"),
+        ("seven_day", "weekly"),
+        ("seven_day_opus", "weekly_opus"),
+        ("seven_day_sonnet", "weekly_sonnet"),
+        ("seven_day_fable", "weekly_fable"),
     ] {
         let Some(w) = v.get(key).filter(|w| !w.is_null()) else {
             continue;
@@ -117,18 +118,88 @@ fn parse_claude(v: &serde_json::Value) -> Vec<UsageWindow> {
         let Some(used) = as_f64(w.get("utilization")) else {
             continue;
         };
-        // Model-specific weekly windows are noise until they are in use.
-        if kind != "session" && kind != "weekly" && used <= 0.0 {
-            continue;
+        push_claude_window(&mut out, kind, used, as_timestamp(w.get("resets_at")));
+    }
+    // Per-model weekly limits now live in `limits[]` (`kind: "weekly_scoped"`,
+    // `scope.model`), and the legacy `seven_day_<model>` keys come back null.
+    // Max and Ultra's own Fable weekly limit is only reported here. An entry
+    // in `limits[]` is the source of truth: it replaces a legacy key's value.
+    if let Some(limits) = v.get("limits").and_then(|l| l.as_array()) {
+        for l in limits {
+            let Some((kind, used)) = scoped_limit(l) else {
+                continue;
+            };
+            out.retain(|w| w.kind != kind);
+            push_claude_window(&mut out, kind, used, as_timestamp(l.get("resets_at")));
         }
-        out.push(UsageWindow {
-            kind,
-            used_percent: used.clamp(0.0, 100.0),
-            resets_at: as_timestamp(w.get("resets_at")),
-            window_seconds: Some(secs),
-        });
     }
     out
+}
+
+fn push_claude_window(
+    out: &mut Vec<UsageWindow>,
+    kind: &'static str,
+    used: f64,
+    resets_at: Option<i64>,
+) {
+    // Opus / Sonnet windows are noise until they are in use. Fable's is a
+    // limit of its own on Max and Ultra, so it is shown even when untouched.
+    if matches!(kind, "weekly_opus" | "weekly_sonnet") && used <= 0.0 {
+        return;
+    }
+    out.push(UsageWindow {
+        kind,
+        used_percent: used.clamp(0.0, 100.0),
+        resets_at,
+        window_seconds: Some(if kind == "session" {
+            5 * 3600
+        } else {
+            7 * 86_400
+        }),
+    });
+}
+
+/// One `limits[]` entry → (window kind, percent used), for the model-scoped
+/// weekly limits this app knows. The model is matched on its stable `id`
+/// first, its `display_name` only as a fallback (names get renamed).
+fn scoped_limit(l: &serde_json::Value) -> Option<(&'static str, f64)> {
+    if l.get("kind").and_then(|k| k.as_str()) != Some("weekly_scoped") {
+        return None;
+    }
+    let model = l.get("scope")?.get("model")?;
+    let name_of = |key: &str| {
+        model
+            .get(key)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+    };
+    let kind = [name_of("id"), name_of("display_name")]
+        .iter()
+        .find_map(|n| {
+            if n.contains("fable") {
+                Some("weekly_fable")
+            } else if n.contains("opus") {
+                Some("weekly_opus")
+            } else if n.contains("sonnet") {
+                Some("weekly_sonnet")
+            } else {
+                None
+            }
+        })?;
+    let used = percent_of(l.get("percent").or_else(|| l.get("utilization")))?;
+    Some((kind, used))
+}
+
+/// A percent sent as a number, a numeric string or "73%".
+fn percent_of(v: Option<&serde_json::Value>) -> Option<f64> {
+    let v = v?;
+    v.as_f64()
+        .or_else(|| {
+            v.as_str()
+                .and_then(|s| s.trim().trim_end_matches('%').trim().parse().ok())
+        })
+        .filter(|p: &f64| p.is_finite())
 }
 
 /// What the row says when claude.ai answered, but in a shape this app cannot
@@ -167,7 +238,9 @@ pub fn claude_from_web(report: &serde_json::Value) -> ServiceStatus {
         .and_then(|c| c.as_array())
         .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
         .unwrap_or_default();
-    let plan = if caps.iter().any(|c| c.contains("max")) {
+    let plan = if caps.iter().any(|c| c.contains("ultra")) {
+        Some("Ultra".to_string())
+    } else if caps.iter().any(|c| c.contains("max")) {
         Some("Max".to_string())
     } else if caps.iter().any(|c| c.contains("pro")) {
         Some("Pro".to_string())
@@ -252,5 +325,72 @@ mod tests {
         }));
         assert_eq!(st.state, State::Changed);
         assert!(st.note.unwrap().contains("API has probably changed"));
+    }
+
+    #[test]
+    fn claude_fable_weekly_from_limits() {
+        // Max / Ultra: legacy per-model keys are null, Fable's own weekly
+        // limit is only in limits[]. Fable used up must be the binding window.
+        let v = json!({
+            "five_hour": {"utilization": 12.0, "resets_at": "2026-12-06T12:00:00Z"},
+            "seven_day": {"utilization": 31.0, "resets_at": "2026-12-09T08:00:00Z"},
+            "seven_day_opus": null,
+            "seven_day_sonnet": null,
+            "limits": [
+                {"kind": "weekly", "percent": 31},
+                {"kind": "weekly_scoped", "percent": 100, "resets_at": "2026-12-09T08:00:00Z",
+                 "is_active": true, "scope": {"model": {"id": null, "display_name": "Fable"}}},
+                {"kind": "weekly_scoped", "percent": "4%", "resets_at": null,
+                 "scope": {"model": {"id": "claude-sonnet", "display_name": "Sonnet only"}}}
+            ]
+        });
+        let w = parse_claude(&v);
+        let kinds: Vec<_> = w.iter().map(|w| w.kind).collect();
+        assert_eq!(
+            kinds,
+            ["session", "weekly", "weekly_fable", "weekly_sonnet"]
+        );
+        let fable = &w[2];
+        assert_eq!(fable.used_percent, 100.0);
+        assert_eq!(fable.window_seconds, Some(7 * 86_400));
+        assert!(fable.resets_at.is_some());
+        assert_eq!(w[3].used_percent, 4.0);
+        let st = ServiceStatus {
+            windows: w,
+            ..ServiceStatus::new("claude", "Claude", State::Connected)
+        };
+        assert_eq!(st.binding_window(None).unwrap().kind, "weekly_fable");
+    }
+
+    #[test]
+    fn claude_limits_override_legacy_keys_and_keep_untouched_fable() {
+        let v = json!({
+            "five_hour": {"utilization": 0, "resets_at": null},
+            "seven_day": {"utilization": 5, "resets_at": null},
+            "seven_day_opus": {"utilization": 10, "resets_at": null},
+            "limits": [
+                {"kind": "weekly_scoped", "percent": 0,
+                 "scope": {"model": {"display_name": "Fable"}}},
+                {"kind": "weekly_scoped", "percent": 22.5,
+                 "scope": {"model": {"display_name": "Opus"}}},
+                {"kind": "something_new", "percent": 99,
+                 "scope": {"model": {"display_name": "Fable"}}}
+            ]
+        });
+        let w = parse_claude(&v);
+        let fable = w.iter().find(|w| w.kind == "weekly_fable").unwrap();
+        assert_eq!(fable.used_percent, 0.0);
+        let opus: Vec<_> = w.iter().filter(|w| w.kind == "weekly_opus").collect();
+        assert_eq!(opus.len(), 1);
+        assert_eq!(opus[0].used_percent, 22.5);
+    }
+
+    #[test]
+    fn claude_web_names_ultra() {
+        let st = claude_from_web(&json!({
+            "capabilities": ["chat", "claude_ultra"],
+            "usage": {"five_hour": {"utilization": 1, "resets_at": null}}
+        }));
+        assert_eq!(st.plan.as_deref(), Some("Ultra"));
     }
 }
