@@ -46,15 +46,20 @@
 
 You might have 80% left for the week but just 4% left in your current five-hour window. Open **Rings** to compare both reset times. In **Dock**, click the label under a service to pin the window you want to watch.
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.png" />
+  <img src="docs/hero.png" alt="The rings view: the tightest limit, each service's windows, and ChatGPT's code review limit and credits balance" width="880" />
+</picture>
+
 - **Spot a trend.** A small chart tracks recent usage. If you might run out before the next reset, the app estimates when.
-- **Get a warning.** A desktop notification tells you when your quota runs low, even with the panel closed.
+- **Get a warning.** A desktop notification tells you when your quota runs low, even with the panel closed. Pick a 10%, 15% or 25% threshold and opt in to recovery notifications.
+- **See your credits.** The ChatGPT row shows your credits balance and separate limits such as code review, and says when the shared allowance is used up and credits are being spent.
 - **Choose your view.** Switch between used and remaining quota, change the theme or pick a colour for each service.
 
-> **Version note** · These features are on the main branch and are absent from v0.10.1. Choose a 10%, 15% or 25% warning threshold and opt in to recovery notifications. **Settings → Data and trends** shows the source and age of each reading. Optional seven-day history stores the lowest observed balance per window each day on this device. It starts off and clears when disabled. The ChatGPT row shows your credits balance and separate limits such as code review, and says when the shared allowance is used up and credits are being spent.
 
 ## Where does my data go?
 
-The app queries providers directly and keeps usage history on your device. Update checks contact GitHub. Optional Codex and Gemini CLI renewal writes refreshed credentials to local files. Both switches default to off. Some interfaces may change, so check the provider's own page if readings disagree.
+The app queries providers directly and keeps usage history on your device. **Settings → Data and trends** shows the source and age of each reading. Optional seven-day history stores the lowest observed balance per window each day on this device. It starts off and clears when disabled. Update checks contact GitHub. Optional Codex and Gemini CLI renewal writes refreshed credentials to local files. Both switches default to off. Some interfaces may change, so check the provider's own page if readings disagree.
 
 [Installation, troubleshooting, screenshots, shortcuts and development](docs/guide.en.md) · [Report an issue](https://github.com/TTNAN/ai-usage-meter/issues)
 
