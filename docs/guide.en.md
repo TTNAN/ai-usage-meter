@@ -2,7 +2,7 @@
 
 [Back to the project](../README_EN.md) · [中文](guide.zh-CN.md)
 
-This guide follows main. Seven-day history, configurable alert thresholds, recovery notifications, and ChatGPT credits and separate limits are not in v0.10.1.
+This guide covers v0.11.0.
 
 ## Install
 
