@@ -50,7 +50,7 @@ You might have 80% left for the week but just 4% left in your current five-hour 
 - **Get a warning.** A desktop notification tells you when your quota runs low, even with the panel closed.
 - **Choose your view.** Switch between used and remaining quota, change the theme or pick a colour for each service.
 
-> **Version note** · These features are on the main branch and are absent from v0.10.1. Choose a 10%, 15% or 25% warning threshold and opt in to recovery notifications. **Settings → Data and trends** shows the source and age of each reading. Optional seven-day history stores the lowest observed balance per window each day on this device. It starts off and clears when disabled.
+> **Version note** · These features are on the main branch and are absent from v0.10.1. Choose a 10%, 15% or 25% warning threshold and opt in to recovery notifications. **Settings → Data and trends** shows the source and age of each reading. Optional seven-day history stores the lowest observed balance per window each day on this device. It starts off and clears when disabled. The ChatGPT row shows your credits balance and separate limits such as code review, and says when the shared allowance is used up and credits are being spent.
 
 ## Where does my data go?
 

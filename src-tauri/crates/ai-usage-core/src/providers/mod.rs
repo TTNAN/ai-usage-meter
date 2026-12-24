@@ -42,6 +42,36 @@ pub struct UsageWindow {
     pub window_seconds: Option<i64>,
 }
 
+/// Paid credits a plan can spend once its allowance runs out (ChatGPT /
+/// Codex `credits`). The balance is kept exactly as the service wrote it —
+/// never converted into tokens or messages.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Credits {
+    pub has_credits: bool,
+    pub unlimited: bool,
+    /// As given ("123"); `None` when the service sent none.
+    pub balance: Option<String>,
+}
+
+/// A limit of its own beside a service's shared allowance: ChatGPT's code
+/// review limit, or a per-model / per-feature limit (`additional_rate_limits`).
+/// Shown and pinnable like any window, but never picked as the binding one
+/// on its own — it must not hijack the main number.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtraWindow {
+    /// Unique within the service, and what a pin stores
+    /// (`code_review/weekly`, `extra/<limit name>/session`).
+    pub key: String,
+    /// The limit's own name ("Code review", or the service's `limit_name`).
+    pub label: String,
+    /// The service said this limit is used up right now.
+    pub limit_reached: bool,
+    #[serde(flatten)]
+    pub window: UsageWindow,
+}
+
 /// Connection state of one service.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -88,6 +118,16 @@ pub struct ServiceStatus {
     /// The service said this allowance is used up right now (ChatGPT's
     /// `rate_limit.limit_reached` / `allowed: false`), whatever the percentages say.
     pub limit_reached: bool,
+    /// Paid credits on top of the allowance (ChatGPT), when worth showing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub credits: Option<Credits>,
+    /// Limits beside the shared allowance (ChatGPT code review, per-model).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_windows: Vec<ExtraWindow>,
+    /// Why the service says the limit was hit (ChatGPT
+    /// `rate_limit_reached_type.type`, e.g. `workspace_owner_credits_depleted`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_type: Option<String>,
 }
 
 impl ServiceStatus {
@@ -103,6 +143,9 @@ impl ServiceStatus {
             source: "api",
             stale: false,
             limit_reached: false,
+            credits: None,
+            extra_windows: Vec::new(),
+            limit_type: None,
         }
     }
     fn with_note(mut self, note: impl Into<String>) -> Self {
@@ -122,11 +165,15 @@ impl ServiceStatus {
     /// The window a row, a ring, a dock tile and the tray bar show for this
     /// service: the one the user pinned (`pick`, a window `kind`) when the
     /// service reports it, otherwise the binding one — least left, first wins
-    /// on a tie. `None` / `"auto"` mean the binding one.
+    /// on a tie. `None` / `"auto"` mean the binding one. An extra limit
+    /// (`extra_windows`) is shown only when pinned by its key.
     pub fn binding_window(&self, pick: Option<&str>) -> Option<&UsageWindow> {
         if let Some(kind) = pick.filter(|k| !k.is_empty() && *k != "auto") {
             if let Some(w) = self.windows.iter().find(|w| w.kind == kind) {
                 return Some(w);
+            }
+            if let Some(e) = self.extra_windows.iter().find(|e| e.key == kind) {
+                return Some(&e.window);
             }
         }
         self.windows
@@ -469,7 +516,31 @@ pub fn mock_status() -> Vec<ServiceStatus> {
         stale: false,
         source: "api",
         limit_reached: false,
+        credits: None,
+        extra_windows: Vec::new(),
+        limit_type: None,
     };
+    // ChatGPT also shows a credit balance and its separate code review limit.
+    let mut codex = mk(
+        "codex",
+        CODEX_LABEL,
+        "Plus",
+        vec![
+            w("session", 37.0, 58 * 60, 5 * 3600),
+            w("weekly", 18.0, 5 * 86_400, 7 * 86_400),
+        ],
+    );
+    codex.credits = Some(Credits {
+        has_credits: true,
+        unlimited: false,
+        balance: Some("120".into()),
+    });
+    codex.extra_windows = vec![ExtraWindow {
+        key: "code_review/weekly".into(),
+        label: "Code review".into(),
+        limit_reached: false,
+        window: w("weekly", 9.0, 5 * 86_400, 7 * 86_400),
+    }];
     vec![
         mk(
             "claude",
@@ -480,15 +551,7 @@ pub fn mock_status() -> Vec<ServiceStatus> {
                 w("weekly", 26.0, 3 * 86_400 + 5 * 3600, 7 * 86_400),
             ],
         ),
-        mk(
-            "codex",
-            CODEX_LABEL,
-            "Plus",
-            vec![
-                w("session", 37.0, 58 * 60, 5 * 3600),
-                w("weekly", 18.0, 5 * 86_400, 7 * 86_400),
-            ],
-        ),
+        codex,
         mk(
             "grok",
             "Grok",
@@ -622,6 +685,21 @@ mod tests {
             s.binding_window(Some("ag_3p_5h")).unwrap().kind,
             "weekly",
             "a pin the service no longer reports falls back to the binding window"
+        );
+        // An extra limit never becomes the binding window on its own, even
+        // when it is the fullest — only a pin shows it.
+        s.extra_windows = vec![ExtraWindow {
+            key: "code_review/weekly".into(),
+            label: "Code review".into(),
+            limit_reached: false,
+            window: w("weekly", 99.0),
+        }];
+        assert_eq!(s.binding_window(None).unwrap().used_percent, 70.0);
+        assert_eq!(
+            s.binding_window(Some("code_review/weekly"))
+                .unwrap()
+                .used_percent,
+            99.0
         );
     }
 

@@ -104,6 +104,11 @@ test.describe("no errors, no overflow, across views, languages and states", () =
     ["rings, opacity 60", "/?opacity=60"],
     ["dock, opacity 60", "/?view=dock&opacity=60"],
     ["settings, zh, opacity 60", "/?view=settings&lang=zh&opacity=60"],
+    // ChatGPT credits taking over a used-up allowance, extra limits, and a
+    // window whose period starts on first use.
+    ["rings, zh, credits", "/?lang=zh&state=credits"],
+    ["rings, credits", "/?state=credits"],
+    ["dock, zh, credits", "/?view=dock&lang=zh&state=credits"],
   ];
 
   for (const dark of [true, false]) {
@@ -646,6 +651,73 @@ test.describe("the window tag picks which window a service shows", () => {
     await seg.locator('[data-value="gemini_cli"]').click();
     await expect(seg.locator("button.on")).toHaveAttribute("data-value", "gemini_cli");
     expect(await page.evaluate(() => localStorage.getItem("agSource"))).toBe("gemini_cli");
+  });
+});
+
+test.describe("ChatGPT credits and extra limits", () => {
+  test("the demo row shows the credit balance and the code review limit", async ({ page }) => {
+    await page.goto(url("/?instant"));
+    await page.waitForTimeout(400);
+    const row = page.locator(".svc.codex");
+    await expect(row.locator(".svc-msg.credits")).toHaveText("Credits 120");
+    await expect(row.locator(".win")).toHaveCount(3);
+    await expect(row.locator(".win.extra .win-label")).toHaveText("Code review · week");
+    // Auto stays on the shared allowance: 5h at 37% used.
+    const tag = row.locator(".win-tag");
+    await expect(tag).toHaveText("5h");
+    await expect(row.locator(".svc-value strong")).toHaveText("63%");
+    // The tag cycles through the extra limit too: 5h → week → Code review → Auto.
+    await tag.click();
+    await expect(row.locator(".win-tag")).toHaveText("5h");
+    await row.locator(".win-tag").click();
+    await expect(row.locator(".win-tag")).toHaveText("week");
+    await row.locator(".win-tag").click();
+    await expect(row.locator(".win-tag")).toHaveText("Code review · week");
+    await expect(row.locator(".svc-value strong")).toHaveText("91%");
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("windowPick")))).toEqual({
+      codex: "code_review/weekly",
+    });
+    await row.locator(".win-tag").click();
+    await expect(row.locator(".win-tag")).not.toHaveClass(/pinned/);
+    await expect(row.locator(".win-tag")).toHaveText("5h");
+  });
+
+  test("used up with credits, a per-model limit and a first-use window, in Chinese", async ({ page }) => {
+    await page.goto(url("/?instant&lang=zh&state=credits"));
+    await page.waitForTimeout(400);
+    const row = page.locator(".svc.codex");
+    await expect(row.locator(".limit-msg")).toHaveText("额度已用尽 · 正在使用 credits");
+    await expect(row.locator(".svc-msg.credits")).toHaveText("credits 余额 37");
+    await expect(row.locator(".win-reset.first-use")).toHaveText("首次使用后开始计时");
+    await expect(row.locator('.win.extra[data-key="extra/GPT-6 Astra/weekly"] .win-label')).toHaveText("GPT-6 Astra · 周");
+    await expect(row.locator('.win.extra[data-key="extra/GPT-6 Astra/weekly"] .win-reset')).toHaveText("已用尽");
+    await expect(row.locator(".win.extra")).toHaveCount(2);
+    // The first-use text survives the once-a-second countdown tick.
+    await page.waitForTimeout(1200);
+    await expect(row.locator(".win-reset.first-use")).toHaveText("首次使用后开始计时");
+    // Dock: the tile says the same.
+    await page.click('.bottom .view-seg [data-view="dock"]');
+    await page.waitForTimeout(300);
+    await expect(page.locator('#dock .cell[data-id="codex"] .reset')).toHaveText("额度已用尽 · 正在使用 credits");
+  });
+
+  test("credits lines from live readings: unlimited, nothing, a workspace limit", async ({ page }) => {
+    await page.addInitScript(TAURI_STUB);
+    await page.goto(url("/"));
+    await page.waitForFunction(() => window.__TAURI_EVENTS__?.usage?.length);
+    const row = page.locator(".svc.codex");
+    const base = {
+      id: "codex", label: "ChatGPT", state: "connected", source: "api", stale: false,
+      fetchedAt: NOW / 1000,
+      windows: [{ kind: "weekly", usedPercent: 40, resetsAt: NOW / 1000 + 86400 }],
+    };
+    await emit(page, "usage", [{ ...base, credits: { hasCredits: true, unlimited: true, balance: null } }]);
+    await expect(row.locator(".svc-msg.credits")).toHaveText("Credits unlimited");
+    await emit(page, "usage", [{ ...base, credits: { hasCredits: false, unlimited: false, balance: null } }]);
+    await expect(row.locator(".svc-msg.credits")).toHaveCount(0);
+    await emit(page, "usage", [{ ...base, limitReached: true, limitType: "workspace_member_credits_depleted" }]);
+    await expect(row.locator(".limit-msg")).toHaveText("Limit reached · workspace credits used up");
+    await expect(row.locator(".win-tag.static")).toHaveText("week");
   });
 });
 

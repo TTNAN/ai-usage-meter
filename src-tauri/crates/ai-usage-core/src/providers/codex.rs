@@ -394,7 +394,8 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
         .and_then(|p| p.as_str())
         .filter(|p| !p.is_empty())
         .map(title_case);
-    let windows = parse_codex(&v, now_unix());
+    let now = now_unix();
+    let windows = parse_codex(&v, now);
     let rl = codex_rate_limit(&v);
     let limit_reached = codex_limit_reached(rl);
     if windows.is_empty() {
@@ -410,8 +411,100 @@ fn fetch_codex_api(base: ServiceStatus, token: &str, account: Option<String>) ->
         plan,
         windows,
         limit_reached,
+        credits: parse_codex_credits(v.get("credits")),
+        extra_windows: parse_codex_extras(&v, now),
+        limit_type: codex_limit_type(&v),
         ..base
     }
+}
+
+/// `credits` as ChatGPT sends it: `{has_credits, unlimited, balance}`, the
+/// balance a string ("123"). `None` when there is nothing worth a line: no
+/// object, or no credits, no unlimited flag and no (or a zero) balance. The
+/// balance is passed on exactly as written — never converted or computed.
+fn parse_codex_credits(v: Option<&serde_json::Value>) -> Option<Credits> {
+    let c = v.filter(|c| c.is_object())?;
+    let has_credits = c.get("has_credits").and_then(as_bool).unwrap_or(false);
+    let unlimited = c.get("unlimited").and_then(as_bool).unwrap_or(false);
+    let balance = match c.get("balance") {
+        Some(serde_json::Value::String(s)) => Some(s.trim().to_string()),
+        Some(n @ serde_json::Value::Number(_)) => Some(n.to_string()),
+        _ => None,
+    }
+    .filter(|s| !s.is_empty());
+    let zero = balance
+        .as_deref()
+        .map_or(true, |b| b.parse::<f64>().is_ok_and(|n| n == 0.0));
+    if !has_credits && !unlimited && zero {
+        return None;
+    }
+    Some(Credits {
+        has_credits,
+        unlimited,
+        balance,
+    })
+}
+
+/// `rate_limit_reached_type.type` (also accepted as a bare string): why the
+/// limit was hit. `unknown` and empty are dropped.
+fn codex_limit_type(v: &serde_json::Value) -> Option<String> {
+    let t = v.get("rate_limit_reached_type")?;
+    t.get("type")
+        .unwrap_or(t)
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "unknown")
+        .map(str::to_string)
+}
+
+/// The limits beside the shared allowance: the code review limit
+/// (`code_review_rate_limit`, also seen as `code_review_rate_limits`) and
+/// each of `additional_rate_limits` (`{limit_name, metered_feature,
+/// rate_limit}`), every one shaped like `rate_limit`. A window without
+/// `used_percent` is unknown and left out — never shown as empty or full.
+fn parse_codex_extras(v: &serde_json::Value, now: i64) -> Vec<ExtraWindow> {
+    let mut out: Vec<ExtraWindow> = Vec::new();
+    let mut push = |base: String, label: String, rl: &serde_json::Value| {
+        let reached = codex_limit_reached(rl);
+        for w in codex_windows(rl, now) {
+            let mut key = format!("{base}/{}", w.kind);
+            let mut n = 2;
+            while out.iter().any(|e| e.key == key) {
+                key = format!("{base}/{}#{n}", w.kind);
+                n += 1;
+            }
+            out.push(ExtraWindow {
+                key,
+                label: label.clone(),
+                limit_reached: reached,
+                window: w,
+            });
+        }
+    };
+    if let Some(rl) = ["code_review_rate_limit", "code_review_rate_limits"]
+        .iter()
+        .find_map(|k| v.get(*k).filter(|r| r.is_object()))
+    {
+        push("code_review".into(), "Code review".into(), rl);
+    }
+    if let Some(list) = v.get("additional_rate_limits").and_then(|a| a.as_array()) {
+        for item in list {
+            let Some(rl) = item.get("rate_limit").filter(|r| r.is_object()) else {
+                continue;
+            };
+            let name = ["limit_name", "metered_feature"].iter().find_map(|k| {
+                item.get(*k)
+                    .and_then(|n| n.as_str())
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+            });
+            let Some(name) = name else {
+                continue;
+            };
+            push(format!("extra/{name}"), name.to_string(), rl);
+        }
+    }
+    out
 }
 
 /// `rate_limit.limit_reached: true` or `allowed: false`: the shared allowance
@@ -534,6 +627,9 @@ fn parse_codex_session_line(v: &serde_json::Value, now: i64) -> Option<ServiceSt
         stale: rolled_over || age > SESSION_STALE_SECS,
         source: "session",
         limit_reached: codex_limit_reached(rl),
+        credits: parse_codex_credits(rl.get("credits").or_else(|| payload.get("credits"))),
+        extra_windows: Vec::new(),
+        limit_type: None,
     })
 }
 
@@ -606,7 +702,14 @@ fn codex_rate_limit(v: &serde_json::Value) -> &serde_json::Value {
 }
 
 fn parse_codex(v: &serde_json::Value, now: i64) -> Vec<UsageWindow> {
-    let rl = codex_rate_limit(v);
+    codex_windows(codex_rate_limit(v), now)
+}
+
+/// The windows of one rate-limit object (`rate_limit`, `code_review_rate_limit`,
+/// or an `additional_rate_limits[].rate_limit`), shortest first. A window may
+/// carry no reset time: a paid instant reset starts its period on the first
+/// request, so `resets_at` stays `None` rather than being guessed.
+fn codex_windows(rl: &serde_json::Value, now: i64) -> Vec<UsageWindow> {
     let mut out = Vec::new();
     for (key, fallback) in [
         ("primary_window", "session"),
@@ -771,6 +874,162 @@ mod tests {
         assert_eq!(w[0].resets_at, Some(1600));
         assert_eq!(w[1].kind, "weekly");
         assert_eq!(w[1].resets_at, Some(1_770_526_799));
+    }
+
+    /// A full `wham/usage` answer with every newer field, shaped as in the
+    /// openai/codex backend models (RateLimitStatusPayload).
+    const FULL_USAGE: &str = r#"{
+        "plan_type": "plus",
+        "rate_limit": {
+            "allowed": false, "limit_reached": true,
+            "primary_window": {"used_percent": 100, "limit_window_seconds": 18000, "reset_after_seconds": 600},
+            "secondary_window": {"used_percent": 64, "limit_window_seconds": 604800, "reset_at": 1770526799}
+        },
+        "credits": {"has_credits": true, "unlimited": false, "balance": "123",
+                    "approx_local_messages": [10, 20], "approx_cloud_messages": null},
+        "code_review_rate_limit": {
+            "allowed": true, "limit_reached": false,
+            "primary_window": {"used_percent": 9, "limit_window_seconds": 604800, "reset_after_seconds": 86400},
+            "secondary_window": null
+        },
+        "additional_rate_limits": [
+            {"limit_name": "GPT-6 Astra", "metered_feature": "gpt_6_astra",
+             "rate_limit": {"allowed": false, "limit_reached": true,
+                "primary_window": {"used_percent": 100, "limit_window_seconds": 604800, "reset_after_seconds": 7200}}},
+            {"limit_name": null, "metered_feature": "agent_mode",
+             "rate_limit": {"primary_window": {"limit_window_seconds": 18000, "reset_after_seconds": 60}}},
+            {"limit_name": "No windows", "rate_limit": null}
+        ],
+        "rate_limit_reached_type": {"type": "workspace_member_credits_depleted"}
+    }"#;
+
+    #[test]
+    fn codex_full_payload_credits_and_extra_limits() {
+        let v: serde_json::Value = serde_json::from_str(FULL_USAGE).unwrap();
+        let now = 1000;
+        // The shared allowance is unchanged by the newer fields.
+        let w = parse_codex(&v, now);
+        assert_eq!(
+            w.iter().map(|w| w.kind).collect::<Vec<_>>(),
+            ["session", "weekly"]
+        );
+        assert!(codex_limit_reached(codex_rate_limit(&v)));
+
+        let c = parse_codex_credits(v.get("credits")).unwrap();
+        assert!(c.has_credits && !c.unlimited);
+        assert_eq!(c.balance.as_deref(), Some("123"), "kept as written");
+
+        let extras = parse_codex_extras(&v, now);
+        let keys: Vec<_> = extras.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(keys, ["code_review/weekly", "extra/GPT-6 Astra/weekly"]);
+        assert_eq!(extras[0].label, "Code review");
+        assert_eq!(extras[0].window.used_percent, 9.0);
+        assert_eq!(extras[0].window.resets_at, Some(now + 86_400));
+        assert!(!extras[0].limit_reached);
+        assert_eq!(extras[1].label, "GPT-6 Astra");
+        assert!(extras[1].limit_reached);
+        // `agent_mode` has no used_percent: unknown, so not shown at all.
+        assert!(!keys.iter().any(|k| k.contains("agent_mode")));
+
+        assert_eq!(
+            codex_limit_type(&v).as_deref(),
+            Some("workspace_member_credits_depleted")
+        );
+
+        // The status the UI receives keeps them apart from `windows`.
+        let mut st = ServiceStatus::new("codex", CODEX_LABEL, State::Connected);
+        st.windows = w;
+        st.extra_windows = extras;
+        st.credits = Some(c);
+        let json = serde_json::to_value(&st).unwrap();
+        assert_eq!(json["credits"]["balance"], "123");
+        assert_eq!(json["credits"]["hasCredits"], true);
+        assert_eq!(json["extraWindows"][0]["key"], "code_review/weekly");
+        assert_eq!(json["extraWindows"][0]["kind"], "weekly");
+        assert_eq!(json["extraWindows"][0]["usedPercent"], 9.0);
+        // Auto still binds to the shared allowance, not the full extra limit.
+        assert_eq!(st.binding_window(None).unwrap().kind, "session");
+        assert_eq!(st.binding_window(None).unwrap().used_percent, 100.0);
+    }
+
+    #[test]
+    fn codex_older_and_null_fields() {
+        // Everything new missing or null: nothing invented.
+        let v = json!({
+            "rate_limit": {"primary_window": {"used_percent": 5, "limit_window_seconds": 18000}},
+            "credits": null, "code_review_rate_limit": null,
+            "additional_rate_limits": null, "rate_limit_reached_type": null
+        });
+        assert!(parse_codex_credits(v.get("credits")).is_none());
+        assert!(parse_codex_extras(&v, 0).is_empty());
+        assert!(codex_limit_type(&v).is_none());
+        // Paid instant reset: a percentage but no reset time stays unknown.
+        let w = parse_codex(&v, 0);
+        assert_eq!(w[0].resets_at, None);
+        assert_eq!(w[0].kind, "session");
+
+        // Plural spelling of the code review limit.
+        let v = json!({"code_review_rate_limits": {
+            "primary_window": {"used_percent": "40", "limit_window_seconds": 18000}
+        }});
+        let e = parse_codex_extras(&v, 0);
+        assert_eq!(e[0].key, "code_review/session");
+        assert_eq!(e[0].window.used_percent, 40.0);
+        assert_eq!(e[0].window.resets_at, None);
+
+        // An unknown reached type is no reason.
+        let v = json!({"rate_limit_reached_type": {"type": "unknown"}});
+        assert!(codex_limit_type(&v).is_none());
+    }
+
+    #[test]
+    fn codex_credits_shapes() {
+        let c = |v: serde_json::Value| parse_codex_credits(Some(&v));
+        // Nothing to say.
+        assert!(c(json!({"has_credits": false, "unlimited": false, "balance": null})).is_none());
+        assert!(c(json!({"has_credits": false, "unlimited": false, "balance": "0"})).is_none());
+        assert!(c(json!({"has_credits": false, "balance": "0.00"})).is_none());
+        assert!(c(json!("123")).is_none());
+        // Unlimited, with or without a balance.
+        let u = c(json!({"has_credits": true, "unlimited": true, "balance": null})).unwrap();
+        assert!(u.unlimited);
+        assert_eq!(u.balance, None);
+        // A balance is passed on as written, even an odd one.
+        assert_eq!(
+            c(json!({"has_credits": true, "unlimited": false, "balance": "1,250.5"}))
+                .unwrap()
+                .balance
+                .as_deref(),
+            Some("1,250.5")
+        );
+        // A number is accepted and written back unchanged.
+        assert_eq!(
+            c(json!({"has_credits": true, "balance": 42}))
+                .unwrap()
+                .balance
+                .as_deref(),
+            Some("42")
+        );
+    }
+
+    #[test]
+    fn codex_session_line_credits() {
+        let line = r#"{"timestamp":"2026-11-20T06:00:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":100.0,"window_minutes":300,"resets_in_seconds":600},"credits":{"has_credits":true,"unlimited":false,"balance":"17"},"limit_reached":true}}}"#;
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let at = parse_rfc3339("2026-11-20T06:00:00Z").unwrap();
+        let st = parse_codex_session_line(&v, at + 60).unwrap();
+        assert!(st.limit_reached);
+        assert_eq!(st.credits.unwrap().balance.as_deref(), Some("17"));
+        // No credits in the line: none reported.
+        let plain = line.replace(
+            r#","credits":{"has_credits":true,"unlimited":false,"balance":"17"}"#,
+            "",
+        );
+        let v: serde_json::Value = serde_json::from_str(&plain).unwrap();
+        assert!(parse_codex_session_line(&v, at + 60)
+            .unwrap()
+            .credits
+            .is_none());
     }
 
     fn jwt(exp_secs: i64) -> String {

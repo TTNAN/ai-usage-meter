@@ -210,7 +210,7 @@ const HISTORY_KEY = "usageHistory";
 const HISTORY_MAX = 24;
 const HISTORY_SPAN_MS = 6 * 3600e3;
 const BURN_SPAN_MS = 5 * 60e3;
-const historyKey = (s, w) => s.id + "/" + w.kind;
+const historyKey = (s, w) => s.id + "/" + winKey(w);
 
 function loadHistory() {
   try {
@@ -249,7 +249,7 @@ function recordHistory(next, now = Date.now()) {
     // A cached broadcast is not a new observation.
     const t = s.fetchedAt * 1000;
     if (!Number.isFinite(t) || t < cutoff || t > now + 60000) continue;
-    for (const w of s.windows) {
+    for (const w of pickable(s)) {
       const reset = w.resetsAt ?? null;
       if (reset && reset * 1000 <= now) continue;
       const key = historyKey(s, w);
@@ -369,7 +369,10 @@ function demoStatus(kind) {
       windows: [w("session", 42, 2 * 3600 + 14 * 60, 18000), w("weekly", 26, 3 * 86400 + 5 * 3600, 604800)] },
     { id: "codex", label: "ChatGPT", state: "mock", plan: "Plus",
       ...(kind === "mixed" ? { source: "session", fetchedAt: now - 12 * 60 } : { fetchedAt: now }),
-      windows: [w("session", 37, 58 * 60, 18000), w("weekly", 18, 5 * 86400, 604800)] },
+      windows: [w("session", 37, 58 * 60, 18000), w("weekly", 18, 5 * 86400, 604800)],
+      // Demo only: a credit balance and the separate code review limit.
+      credits: { hasCredits: true, unlimited: false, balance: "120" },
+      extraWindows: [{ key: "code_review/weekly", label: "Code review", limitReached: false, ...w("weekly", 9, 5 * 86400, 604800) }] },
     kind === "mixed" || kind === "three"
       ? { id: "grok", label: "Grok", state: "not_connected", plan: null, windows: [], fetchedAt: now }
       : { id: "grok", label: "Grok", state: "mock", plan: "SuperGrok", fetchedAt: now,
@@ -404,6 +407,20 @@ function demoStatus(kind) {
       note: "grok.com answered in a format this app doesn't recognise — its API has probably changed.",
     };
   }
+  if (kind === "credits") {
+    // Demo only: the shared allowance used up with credits taking over, a
+    // per-model limit, and a window whose period starts on first use (a paid
+    // instant reset — no reset time yet).
+    all[1] = {
+      ...all[1], limitReached: true,
+      windows: [w("session", 100, 58 * 60, 18000), { kind: "weekly", usedPercent: 0, resetsAt: null, windowSeconds: 604800 }],
+      credits: { hasCredits: true, unlimited: false, balance: "37" },
+      extraWindows: [
+        ...all[1].extraWindows,
+        { key: "extra/GPT-6 Astra/weekly", label: "GPT-6 Astra", limitReached: true, ...w("weekly", 100, 2 * 86400, 604800) },
+      ],
+    };
+  }
   return all;
 }
 
@@ -422,16 +439,49 @@ const tightest = (s) => s.windows.reduce((a, b) => (b.usedPercent > a.usedPercen
  *  `ServiceStatus::binding_window`. */
 const headline = (s) => {
   const pick = settings.windowPick[s.id];
-  return (pick && s.windows.find((w) => w.kind === pick)) || tightest(s);
+  return (pick && pickable(s).find((w) => winKey(w) === pick)) || tightest(s);
 };
+/** Limits beside a service's shared allowance (ChatGPT's code review limit,
+ *  per-model limits). Shown and pinnable, never the Auto pick. */
+const extras = (s) => (Array.isArray(s.extraWindows) ? s.extraWindows : []);
+/** Every window a tag can pin: the shared ones, then the extra limits. */
+const pickable = (s) => [...s.windows, ...extras(s)];
+/** What a pin stores: an extra limit's own key, else the window kind. */
+const winKey = (w) => w.key || w.kind;
+/** A window's name — `Code review · week` for an extra limit. */
+function winName(w, short = false) {
+  const len = (short ? t("winShort")[w.kind] : null) || t("win")[w.kind] || w.kind;
+  if (!w.key) return len;
+  const name = w.key.startsWith("code_review/") ? t("codeReview") : w.label || w.key;
+  return `${name} · ${len}`;
+}
+/** A window with a percentage but no reset time: a paid instant reset starts
+ *  its period on the first request (ChatGPT), so there is no countdown yet. */
+const startsOnFirstUse = (s, w) => s.id === "codex" && w && w.resetsAt == null;
+/** The ChatGPT credit line: the balance exactly as the service gave it. */
+function creditsText(s) {
+  const c = s.credits;
+  if (!c) return "";
+  if (c.unlimited) return t("creditsUnlimited");
+  if (c.balance != null && c.balance !== "") return t("creditsBalance")(String(c.balance));
+  return c.hasCredits ? t("creditsAvailable") : "";
+}
+/** What a used-up allowance says: credits taking over, a workspace limit, or
+ *  simply used up. */
+function limitText(s) {
+  const c = s.credits;
+  if (c && (c.hasCredits || c.unlimited)) return t("limitUsingCredits");
+  const why = s.limitType ? t("limitType")[s.limitType] : "";
+  return why ? `${t("limitReached")} · ${why}` : t("limitReached");
+}
 /** The headline window's usage — the number a service is shown and sorted by. */
 const peakUsed = (s) => headline(s).usedPercent;
 
 /** The windows a service's tag cycles through: Auto, then each in turn. */
 function cycleWindow(id) {
   const s = store.status.find((x) => x.id === id);
-  if (!s || !hasNumbers(s) || s.windows.length < 2) return;
-  const kinds = s.windows.map((w) => w.kind);
+  if (!s || !hasNumbers(s) || pickable(s).length < 2) return;
+  const kinds = pickable(s).map(winKey);
   const cur = settings.windowPick[id];
   const at = cur ? kinds.indexOf(cur) : -1;
   const next = at + 1 < kinds.length ? kinds[at + 1] : null;
@@ -452,10 +502,11 @@ function syncWindowPicks() {
 function windowTag(s, cls = "win-tag") {
   if (!hasNumbers(s)) return "";
   const w = headline(s);
-  const short = t("winShort")[w.kind] || t("win")[w.kind] || w.kind;
-  if (s.windows.length < 2) return `<span class="${cls} static">${esc(short)}</span>`;
-  const pinned = !!(settings.windowPick[s.id] && s.windows.some((x) => x.kind === settings.windowPick[s.id]));
-  const long = t("win")[w.kind] || short;
+  const short = winName(w, true);
+  const all = pickable(s);
+  if (all.length < 2) return `<span class="${cls} static">${esc(short)}</span>`;
+  const pinned = !!(settings.windowPick[s.id] && all.some((x) => winKey(x) === settings.windowPick[s.id]));
+  const long = winName(w) || short;
   const title = pinned ? t("winTagPinned")(long) : t("winTagAuto")(long);
   return `<button type="button" class="${cls}${pinned ? " pinned" : ""}" data-cycle="${esc(s.id)}" title="${esc(title)}" aria-label="${esc(s.label)} · ${esc(title)}">${esc(short)}</button>`;
 }
@@ -614,6 +665,7 @@ export {
   THEMES, effectiveTheme, applyTheme, normalizeOpacity, applyOpacity,
   invoke, fitWindow, demoStatus, cap, hasNumbers, peakUsed, shown, headline,
   tightest, cycleWindow, syncWindowPicks, windowTag, AG_SOURCES,
+  extras, pickable, winKey, winName, startsOnFirstUse, creditsText, limitText,
   fmtDur, fmtReset, fmtAbs, esc, withCode, fmtAgo,
   loadHistory, saveHistory, recordHistory, leftPercent, burnRate, etaSeconds, samples,
   etaText, sparkline, seedDemoHistory,

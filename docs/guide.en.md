@@ -2,7 +2,7 @@
 
 [Back to the project](../README_EN.md) · [中文](guide.zh-CN.md)
 
-This guide follows main. Seven-day history, configurable alert thresholds and recovery notifications are not in v0.10.1.
+This guide follows main. Seven-day history, configurable alert thresholds, recovery notifications, and ChatGPT credits and separate limits are not in v0.10.1.
 
 ## Install
 
@@ -97,7 +97,7 @@ None of these services offers a public "subscription quota" API, so AI Usage Met
 | Service | Endpoint | Credential | Polling |
 | --- | --- | --- | --- |
 | Claude | `GET api.anthropic.com/api/oauth/usage`; per-model weekly limits (such as the Fable weekly limit on Max and Ultra) are read from the `kind: weekly_scoped` entries in `limits[]`, which win over the legacy keys | macOS Keychain `Claude Code-credentials`, or `~/.claude/.credentials.json` | 5 min |
-| ChatGPT (shared with Codex) | `GET chatgpt.com/backend-api/wham/usage`; if no login is readable or the request fails, the limits recorded in your newest session under `~/.codex/sessions`. Windows are named by their length (≈5 hours / 7 days / 30 days), not their position; `limit_reached` / `allowed: false` shows as "Limit reached" | `~/.codex/auth.json` (shared by the ChatGPT app and Codex CLI, `$CODEX_HOME` respected) | 1 min |
+| ChatGPT (shared with Codex) | `GET chatgpt.com/backend-api/wham/usage`; if no login is readable or the request fails, the limits recorded in your newest session under `~/.codex/sessions`. Windows are named by their length (≈5 hours / 7 days / 30 days), not their position; `limit_reached` / `allowed: false` shows as "Limit reached". Also reads `credits` (balance shown as given), `code_review_rate_limit` and `additional_rate_limits` (shown as windows of their own) | `~/.codex/auth.json` (shared by the ChatGPT app and Codex CLI, `$CODEX_HOME` respected) | 1 min |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing` | `~/.grok/auth.json` (`$GROK_HOME` respected) | 5 min |
 | Antigravity | First the official `agy usage --json` (Antigravity CLI 1.5.22+; starts no conversation, spends no quota), reading `remaining_fraction` / `reset_time` from `command.data.groups[].buckets[]`. When `agy` is missing, too old, signed out or unreadable, the reverse-engineered route: `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` (`ideType: ANTIGRAVITY`) for the project and plan, `POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` for the remaining fraction of both pools (Gemini models, Claude/GPT models), 5-hour and weekly; `:fetchAvailableModels` (per model) when the summary can't be read | `agy`: PATH, `~/.local/bin/agy`, `%LOCALAPPDATA%\agy\bin\agy.exe`, Homebrew, or `$AGY_PATH`; the CLI keeps its own sign-in and this app never sees a token. Fallback: Antigravity's own `state.vscdb` (macOS `~/Library/Application Support/Antigravity/User/globalStorage/`, Windows `%APPDATA%\Antigravity\…`, Linux `~/.config/Antigravity/…`), opened read-only; only an unexpired access token is used | 5 min |
 | Antigravity → Gemini CLI fallback | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` for the plan, `:retrieveUserQuota` for each model's remaining allowance; an expired token asks you to run `gemini` once; with Settings → Renew Gemini CLI login on, it is renewed with `POST oauth2.googleapis.com/token` and the call retried once | `~/.gemini/oauth_creds.json` (`$GEMINI_HOME` respected) | 5 min |
@@ -108,7 +108,13 @@ None of these services offers a public "subscription quota" API, so AI Usage Met
 Web-account requests run in a hidden window, on the service's own page (just like opening its usage page in a browser), and the result is handed back to the app. Session cookies stay in the app's own browser storage: never read out, copied or sent anywhere else. Click "Signed in" in Settings to sign out and clear them.
 
 > [!NOTE]
-> Since July 2026 the Codex app is part of the ChatGPT desktop app, so the row is called ChatGPT. Per the OpenAI Help Center (article 20001625), from December 2026 Plus, Pro and Business plans **share one token-measured allowance across ChatGPT and Codex** (Instant chat doesn't count), and this row is that shared allowance. OpenAI publishes percentages only, no token totals, so that is all this row shows.
+> Since July 2026 the Codex app is part of the ChatGPT desktop app, so the row is called ChatGPT. Per the OpenAI Help Center (article 20001625), from December 2026 Plus, Pro and Business plans **share one token-measured allowance across ChatGPT and Codex** (Instant chat doesn't count), and this row is that shared allowance. OpenAI publishes percentages only, no token totals, so that is all this row shows. The shared allowance is still rolling out on Plus, so some Plus accounts keep a separate chat limit. Windows by plan: Plus / Business Standard have 5-hour + weekly, Pro / Business Premium weekly only, Go monthly.
+>
+> The same row also shows:
+>
+> - **Credits balance**: exactly the number OpenAI returns (never converted into tokens or messages), "unlimited" when it is, and nothing when you have no credits. When the shared allowance is used up but credits remain, it says "Allowance used up · using credits".
+> - **Separate limits**: code review and per-model / per-feature limits (such as some models' own allowance on Plus) are listed as extra windows. Click the tag to pin one, and low-quota alerts watch them too, but Auto still picks the tightest window of the shared allowance only, so an extra limit never takes over the main number. A window that comes back without a percentage is left out — never shown as full or empty.
+> - **Starts on first use**: after a paid instant reset, the new period begins with your first request, so there is no reset time yet; the row says so.
 >
 > The Antigravity row reads the two pools on Antigravity's own Model Quota screen, through endpoints that are just as unofficial and were implemented from other open-source projects' reverse-engineering notes. A window that comes back without a remaining fraction is left out — never shown as full or as used up.
 >
