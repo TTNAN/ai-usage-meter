@@ -4,7 +4,8 @@
 import {
   store, settings, ORDER, WEB_IDS, accent, tileGlyph, hasNumbers, peakUsed,
   tightest, shown, headline, fmtAbs, fmtReset, fmtDur, fmtAgo, esc, withCode,
-  sparkline, etaSeconds, etaText, windowTag,
+  sparkline, etaSeconds, etaText, windowTag, extras, winName, startsOnFirstUse,
+  creditsText, limitText,
 } from "../state.js";
 import { getUpdate } from "../update.js";
 import { t } from "../i18n.js";
@@ -143,11 +144,12 @@ function renderHero() {
   const used = w.usedPercent;
   const value = shown(used);
   const partial = store.status.some(s => s.stale || ["expired", "unavailable", "changed"].includes(s.state));
-  const eyebrow = top.limitReached ? t("limitReached") : !partial && used < 50 && settings.mode === "left" ? t("allClear") : settings.mode === "used" ? t("busiest") : t("tightest");
+  const eyebrow = top.limitReached ? limitText(top) : !partial && used < 50 && settings.mode === "left" ? t("allClear") : settings.mode === "used" ? t("busiest") : t("tightest");
   el.innerHTML = `<div class="eyebrow">${esc(eyebrow)}</div>
     <div class="hero-num">${value.toFixed(0)}<small>%</small></div>
     <div class="hero-line"><b>${esc(top.label)}</b> · ${esc(t("win")[w.kind] || "")} ·
-      <span data-reset="${w.resetsAt ?? ""}" data-reset-fmt="sentence">${esc(resetSentence(w.resetsAt))}</span></div>`;
+      ${startsOnFirstUse(top, w) ? `<span>${esc(t("firstUse"))}</span>`
+        : `<span data-reset="${w.resetsAt ?? ""}" data-reset-fmt="sentence">${esc(resetSentence(w.resetsAt))}</span>`}</div>`;
 }
 
 function resetSentence(resetsAt) {
@@ -180,6 +182,7 @@ function serviceRow(s) {
   const left = used == null ? null : 100 - used;
   const cls = ["svc", s.id];
   if (!live) cls.push("muted");
+  if (live && extras(s).length) cls.push("has-extra");
   if (left != null && left <= Number(settings.warning)) cls.push("low");
   if ((left != null && left <= 2) || (live && s.limitReached)) cls.push("out");
 
@@ -193,20 +196,31 @@ function serviceRow(s) {
 
   let body = "";
   if (live) {
-    body = `<div class="windows">${s.windows
+    const all = [...s.windows, ...extras(s)];
+    body = `<div class="windows">${all
       .map((w) => {
         const frac = shown(w.usedPercent) / 100;
         // The window the number above is about reads a shade stronger.
-        const cur = s.windows.length > 1 && w === main ? " shown" : "";
-        return `<div class="win${cur}" title="${esc(fmtAbs(w.resetsAt))}">
-          <span class="win-label">${esc(t("win")[w.kind] || w.kind)}</span>
+        const cur = all.length > 1 && w === main ? " shown" : "";
+        const extra = w.key ? ` extra${w.limitReached ? " out" : ""}" data-key="${esc(w.key)}` : "";
+        // No reset time on ChatGPT: a paid instant reset starts the period on
+        // the first request — not "resetting now", not blank.
+        const first = startsOnFirstUse(s, w);
+        const reset = w.limitReached ? `<span class="win-reset">${esc(t("limitShort"))}</span>`
+          : first ? `<span class="win-reset first-use">${esc(t("firstUse"))}</span>`
+          : `<span class="win-reset" data-reset="${w.resetsAt ?? ""}">${esc(fmtReset(w.resetsAt))}</span>`;
+        return `<div class="win${cur}${extra}" title="${esc(first ? t("firstUseLong") : fmtAbs(w.resetsAt))}">
+          <span class="win-label" title="${esc(winName(w))}">${esc(winName(w, !!w.key))}</span>
           <span class="bar"><i style="transform:scaleX(0)" data-frac="${frac}"></i></span>
-          <span class="win-reset" data-reset="${w.resetsAt ?? ""}">${esc(fmtReset(w.resetsAt))}</span>
+          ${reset}
         </div>`;
       })
       .join("")}</div>`;
     if (s.limitReached)
-      body += `<div class="svc-msg"><span class="dot warn"></span><span class="stale-tag">${esc(t("limitReached"))}</span></div>`;
+      body += `<div class="svc-msg limit-msg"><span class="dot warn"></span><span class="stale-tag">${esc(limitText(s))}</span></div>`;
+    const credits = creditsText(s);
+    if (credits)
+      body += `<div class="svc-msg credits"><span class="dot"></span><span>${esc(credits)}</span></div>`;
     if (s.stale) body += `<div class="svc-msg"><span class="dot warn"></span><span class="stale-tag">${esc(t("stale"))} · <span data-age="${s.fetchedAt}">${esc(fmtAgo(s.fetchedAt))}</span></span></div>`;
     else if (s.source === "session")
       body += `<div class="svc-msg"><span class="dot"></span><span data-ago="${s.fetchedAt}">${esc(t("fromSession")(fmtAgo(s.fetchedAt)))}</span></div>`;

@@ -5,7 +5,8 @@
 import {
   store, settings, LABEL, WEB_IDS, TILE_BG, TILE_IMG, inkFor, serviceColors, hasNumbers,
   peakUsed, tightest, fmtAgo, shown, headline, esc, sparkline, etaSeconds, fitWindow, invoke,
-  PREVIEW, setColor, resetColor, resetAllColors, windowTag, cycleWindow,
+  PREVIEW, setColor, resetColor, resetAllColors, windowTag, cycleWindow, limitText, startsOnFirstUse,
+  winName,
 } from "../state.js";
 import { t } from "../i18n.js";
 import { shortcutLabel, setShortcut, applyShortcut } from "../shortcut.js";
@@ -98,8 +99,8 @@ function dockCell(s) {
   const tag = `<span class="tag-mode">${esc(dockLabel(s))}</span>`;
   const risk = live && !s.stale && tightest(s);
   const hiddenLow = risk && risk !== w && risk.usedPercent >= 100 - Number(settings.warning);
-  const notice = s.stale ? t("stale") : s.limitReached ? t("limitReached")
-    : hiddenLow ? (t("winShort")[risk.kind] || risk.kind) + " · " +
+  const notice = s.stale ? t("stale") : s.limitReached ? limitText(s)
+    : hiddenLow ? winName(risk, true) + " · " +
       Math.round(100 - risk.usedPercent) + "% " + t("left") : "";
   const inner = live
     ? `<div class="mark">${dockMark(s.id)}</div>
@@ -107,6 +108,7 @@ function dockCell(s) {
        <div class="bar"><i style="width:${value}%"></i></div>
        ${s.stale ? `<div class="reset long" data-age="${s.fetchedAt}">${esc(fmtAgo(s.fetchedAt))}</div>`
          : notice ? `<div class="reset long">${esc(notice)}</div>`
+         : startsOnFirstUse(s, w) ? `<div class="reset long">${esc(t("firstUse"))}</div>`
          : `<div class="reset${dockReset(w.resetsAt).length > 12 ? " long" : ""}" data-reset="${w.resetsAt ?? ""}" data-reset-fmt="timer">${esc(dockReset(w.resetsAt))}</div>`}`
     : `<div class="mark">${dockMark(s.id)}</div>
        <div class="pct-line"><span class="num">--</span>${tag}</div>

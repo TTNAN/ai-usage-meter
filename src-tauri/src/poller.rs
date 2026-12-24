@@ -217,19 +217,43 @@ pub(crate) fn low_quota_alerts(app: &AppHandle, status: &[ServiceStatus]) {
     }
     // Every window on its own, whichever one the row is showing: a 5-hour
     // window running dry deserves a word even while the weekly one is pinned.
-    let readings: Vec<notify::Reading> = status
+    // Extra limits (ChatGPT's code review, per-model limits) are watched too,
+    // each under its own key so it never shares a reminder with the shared
+    // allowance's window of the same length.
+    let live: Vec<&ServiceStatus> = status
         .iter()
         .filter(|s| s.state == SvcState::Connected && !s.stale)
-        .flat_map(|s| {
-            s.windows.iter().map(move |w| notify::Reading {
+        .collect();
+    let extra_labels: Vec<Vec<String>> = live
+        .iter()
+        .map(|s| {
+            s.extra_windows
+                .iter()
+                .map(|e| format!("{} · {}", s.label, e.label))
+                .collect()
+        })
+        .collect();
+    let mut readings: Vec<notify::Reading> = Vec::new();
+    for (s, labels) in live.iter().zip(&extra_labels) {
+        for w in &s.windows {
+            readings.push(notify::Reading {
                 id: s.id,
                 label: s.label,
                 window: w.kind,
                 left: (100.0 - w.used_percent).clamp(0.0, 100.0),
                 resets_at: w.resets_at,
-            })
-        })
-        .collect();
+            });
+        }
+        for (e, label) in s.extra_windows.iter().zip(labels) {
+            readings.push(notify::Reading {
+                id: &e.key,
+                label,
+                window: e.window.kind,
+                left: (100.0 - e.window.used_percent).clamp(0.0, 100.0),
+                resets_at: e.window.resets_at,
+            });
+        }
+    }
     let due = {
         let lang = lock(&state.notify_lang).clone();
         lock(&state.alerts).due(providers::now_unix(), &readings, &lang)
@@ -261,6 +285,9 @@ mod tests {
             stale: false,
             source: "api",
             limit_reached: false,
+            credits: None,
+            extra_windows: Vec::new(),
+            limit_type: None,
         }
     }
 

@@ -142,6 +142,11 @@
 .win-tag + .svc-value { margin-left: 7px; }
 .trend { flex: 0 1 auto; }
 .svc.antigravity .win { grid-template-columns: 112px 1fr auto; }
+/* A row with extra limits ("Code review · Weekly") needs the wider label. */
+.svc.has-extra .win { grid-template-columns: 112px 1fr auto; }
+.win.extra.out .win-reset { color: var(--c-danger); }
+.win.extra.out .bar > i { background: var(--c-danger); }
+.win-reset.first-use { color: var(--text-3); font-style: italic; }
 /* Antigravity's tag names a pool as well as a window ("Claude/GPT · 5h"):
    it takes the place of the row's trend, which the tag's own title, the hero
    and the Dock view still carry. */

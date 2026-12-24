@@ -2,7 +2,7 @@
 
 [返回项目首页](../README.md) · [English](guide.en.md)
 
-本文档跟随主分支。七天趋势、可选提醒阈值和恢复通知未包含在 v0.10.1 中。
+本文档跟随主分支。七天趋势、可选提醒阈值、恢复通知，以及 ChatGPT 的 credits 余额和单独限额未包含在 v0.10.1 中。
 
 ## 安装
 
@@ -97,7 +97,7 @@ xattr -cr "/Applications/AI Usage Meter.app"
 | 服务 | 接口 | 凭证位置 | 轮询 |
 | --- | --- | --- | --- |
 | Claude | `GET api.anthropic.com/api/oauth/usage`；按模型的周额度（Max、Ultra 单独的 Fable 周额度等）读 `limits[]` 里 `kind: weekly_scoped` 的条目，有它时以它为准 | macOS 钥匙串 `Claude Code-credentials`，或 `~/.claude/.credentials.json` | 5 分钟 |
-| ChatGPT（与 Codex 共用额度） | `GET chatgpt.com/backend-api/wham/usage`；读不到登录或请求失败时，改读 `~/.codex/sessions` 里最近一次会话记录的额度。窗口按时长识别（约 5 小时 / 7 天 / 30 天），不按返回顺序；`limit_reached` / `allowed: false` 时标明「额度已用尽」 | `~/.codex/auth.json`（ChatGPT 桌面版与 Codex CLI 共用，支持 `$CODEX_HOME`） | 1 分钟 |
+| ChatGPT（与 Codex 共用额度） | `GET chatgpt.com/backend-api/wham/usage`；读不到登录或请求失败时，改读 `~/.codex/sessions` 里最近一次会话记录的额度。窗口按时长识别（约 5 小时 / 7 天 / 30 天），不按返回顺序；`limit_reached` / `allowed: false` 时标明「额度已用尽」。同时读取 `credits`（余额原样显示）、`code_review_rate_limit` 与 `additional_rate_limits`（作为单独窗口显示） | `~/.codex/auth.json`（ChatGPT 桌面版与 Codex CLI 共用，支持 `$CODEX_HOME`） | 1 分钟 |
 | Grok | `GET cli-chat-proxy.grok.com/v1/billing` | `~/.grok/auth.json`（支持 `$GROK_HOME`） | 5 分钟 |
 | Antigravity | 首选官方 `agy usage --json`（Antigravity CLI 1.5.22+，不开对话、不耗额度），读 `command.data.groups[].buckets[]` 的 `remaining_fraction` / `reset_time`；没装 `agy`、版本太旧、没登录或读不懂时，退回逆向接口：`POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist`（`ideType: ANTIGRAVITY`）取项目与档位，`POST (daily-)cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary` 取两个额度池（Gemini 模型、Claude/GPT 模型）各自的 5 小时 / 本周剩余比例，读不到时退回 `:fetchAvailableModels` 的逐模型额度 | `agy`：PATH、`~/.local/bin/agy`、`%LOCALAPPDATA%\agy\bin\agy.exe`、Homebrew，可用 `$AGY_PATH` 指定，登录由 CLI 自己管，本应用不碰令牌；逆向接口：Antigravity 自己的 `state.vscdb`（macOS `~/Library/Application Support/Antigravity/User/globalStorage/`，Windows `%APPDATA%\Antigravity\…`，Linux `~/.config/Antigravity/…`），只读打开，只取未过期的访问令牌 | 5 分钟 |
 | Antigravity → Gemini CLI 备用 | `POST cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` 取档位，`:retrieveUserQuota` 取每个模型的剩余额度；令牌过期时提示运行一次 `gemini`；打开「设置 → 续期 Gemini CLI 登录」后，先 `POST oauth2.googleapis.com/token` 续期再重试一次 | `~/.gemini/oauth_creds.json`（支持 `$GEMINI_HOME`） | 5 分钟 |
@@ -108,7 +108,13 @@ xattr -cr "/Applications/AI Usage Meter.app"
 网页账号的请求在一个隐藏的窗口里、在对方网站自己的页面内发出（和你在浏览器里打开用量页一样），结果交回应用后显示。会话 cookie 只留在应用自己的浏览器存储里，不会被读出、复制或发往别处；在设置里点「已登录」即可退出并清除。
 
 > [!NOTE]
-> 2026 年 7 月起 Codex 桌面版并入了 ChatGPT 桌面版，所以这一行叫 ChatGPT。按 OpenAI 帮助中心的说明（文章 20001625），从 2026 年 12 月起 Plus / Pro / Business 的 ChatGPT 与 Codex **共用同一份按 token 计量的额度**（Instant 聊天不计入），所以这一行就是这份共用额度。OpenAI 只公开百分比、不公开 token 总量，这里也只显示百分比。
+> 2026 年 7 月起 Codex 桌面版并入了 ChatGPT 桌面版，所以这一行叫 ChatGPT。按 OpenAI 帮助中心的说明（文章 20001625），从 2026 年 12 月起 Plus / Pro / Business 的 ChatGPT 与 Codex **共用同一份按 token 计量的额度**（Instant 聊天不计入），所以这一行就是这份共用额度。OpenAI 只公开百分比、不公开 token 总量，这里也只显示百分比。Plus 的共用额度仍在逐步推出，部分 Plus 账号的聊天仍单独计。各套餐的窗口：Plus / Business Standard 为 5 小时 + 每周，Pro / Business Premium 只有每周，Go 为每月。
+>
+> 同一行还会显示：
+>
+> - **credits 余额**：原样显示 OpenAI 给出的数字（不会换算成 token 或消息数），无限时显示「无限」，没有 credits 时不显示。共用额度用尽但还有 credits 时，写明「额度已用尽 · 正在使用 credits」。
+> - **单独限额**：代码审查（Code review）和按模型 / 功能计的限额（如某些模型在 Plus 上的单独额度）作为额外窗口列出，可以点标签固定显示，低额度提醒也会关注它们。但「自动」只按共用额度选最紧的窗口，额外限额不会抢走主数字。没有返回百分比的窗口不显示，不会当成满额或用尽。
+> - **首次使用后开始计时**：付费立即重置后，新周期从第一次请求才开始，此时没有重置时间，这一行会这样写明。
 >
 > Antigravity 一行读的是 Antigravity 自己「模型额度」页上的两个额度池，接口同样是非官方的、根据开源项目的逆向文档实现；某个窗口没有返回剩余比例时就不显示它，不会当成满额或用尽。
 >
