@@ -33,7 +33,7 @@ xattr -cr "/Applications/AI Usage Meter.app"
 | Antigravity | 打开 [Google Antigravity](https://antigravity.google/) 用 Google 账号登录 | 没装 / 没登录 Antigravity 时，自动改读 [Gemini CLI](https://github.com/google-gemini/gemini-cli) 的登录（运行一次 `gemini`）；设置里可固定数据源 |
 | GitHub Copilot | 运行 `gh auth login`（GitHub CLI） | 已装 Copilot CLI 并用它登录过的话自动读取 |
 
-> Claude 网页版、桌面版、手机版和 Claude Code 共用同一份额度；Grok 网页版、App 和 Grok Build 也共用同一个每周额度池。所以登录任意一处，看到的都是同一个数字。登录窗口里如果 Google 登录被拦截，换邮箱登录即可。
+> Claude 网页版、桌面版、手机版和 Claude Code 共用同一份额度；Grok 的重置周期取决于订阅。旧版年付套餐如果按月重置，请登录 Grok Build，应用会根据账单显示本月剩余额度和重置倒计时。登录窗口里如果 Google 登录被拦截，换邮箱登录即可。
 >
 > 走 Gemini CLI 备用来源时，若 Gemini CLI 用 `gemini-api-key` 或 Vertex AI 方式登录，就没有可查的额度接口，这一行会说明原因，改用 Google 账号登录即可；Copilot 读取的是 GitHub 账号的 Copilot 订阅（个人版、商业版都行），订阅失效时会提示续订。
 

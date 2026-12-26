@@ -811,3 +811,23 @@ test.describe("quota reliability", () => {
     expect(await stored()).toBeNull();
   });
 });
+
+test("Grok Build shows only the monthly allowance and reset for a legacy plan", async ({ page }) => {
+  await page.goto(url("?instant&lang=zh"));
+  const row = page.locator(".svc.grok");
+  await expect(row.locator(".win")).toBeVisible();
+  await page.evaluate(async () => {
+    const { store } = await import("/js/state.js");
+    const { renderServices } = await import("/js/views/rings.js");
+    const grok = store.status.find((s) => s.id === "grok");
+    grok.windows = [{
+      kind: "monthly", usedPercent: 4, resetsAt: Date.now() / 1000 + 5 * 86400, windowSeconds: 30 * 86400,
+    }];
+    renderServices();
+  });
+  await expect(row.locator(".win")).toHaveCount(1);
+  await expect(row.locator(".win-tag.static")).toHaveText("月");
+  await expect(row.locator(".win-label")).toHaveText("本月");
+  await expect(row.locator(".svc-value strong")).toHaveText("96%");
+  await expect(row.locator(".win-reset")).toHaveText("5 天 0 小时");
+});
