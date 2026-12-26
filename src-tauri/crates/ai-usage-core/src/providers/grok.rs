@@ -90,7 +90,7 @@ pub fn fetch_grok() -> ServiceStatus {
     };
     let windows = parse_grok(&v);
     if windows.is_empty() {
-        // A 200 with no `creditUsagePercent` in it: the endpoint answered, but
+        // A 200 without usable credit data: the endpoint answered, but
         // not in a shape this app knows. That is not the same as "not logged
         // in", so it must not read as one.
         return ServiceStatus {
@@ -106,19 +106,65 @@ pub fn fetch_grok() -> ServiceStatus {
     }
 }
 
+// Grok Build's legacy billing response uses Cent objects. Proto3 encodes
+// a zero amount as {}, and may omit the used amount entirely.
+fn grok_cents(value: &serde_json::Value) -> Option<f64> {
+    let amount = match value.as_object() {
+        Some(obj) if obj.is_empty() => return Some(0.0),
+        Some(obj) => obj.get("val")?,
+        None => value,
+    };
+    as_f64(Some(amount)).filter(|n| n.is_finite() && *n >= 0.0)
+}
+
 fn parse_grok(v: &serde_json::Value) -> Vec<UsageWindow> {
-    let used = as_f64(v.get("config").and_then(|c| c.get("creditUsagePercent")))
-        .or_else(|| as_f64(v.get("creditUsagePercent")));
+    let field = |key: &str| {
+        v.get("config")
+            .and_then(|c| c.get(key))
+            .or_else(|| v.get(key))
+    };
+    let limit = field("monthlyLimit")
+        .and_then(grok_cents)
+        .filter(|n| *n > 0.0);
+    let used = as_f64(field("creditUsagePercent"))
+        .filter(|n| n.is_finite())
+        .or_else(|| {
+            let spent = match field("used") {
+                Some(value) => grok_cents(value)?,
+                None => 0.0,
+            };
+            Some(spent / limit? * 100.0)
+        });
     let Some(used) = used else { return Vec::new() };
-    let period = v.get("currentPeriod");
-    let start = as_timestamp(period.and_then(|p| p.get("start")));
-    let end = as_timestamp(period.and_then(|p| p.get("end")));
+
+    // Prefer the current period as a pair. A legacy start paired with a
+    // modern end could turn a weekly window into an unrelated duration.
+    let period = field("currentPeriod");
+    let current_end = as_timestamp(period.and_then(|p| p.get("end")));
+    let (start, end) = if current_end.is_some() {
+        (
+            as_timestamp(period.and_then(|p| p.get("start"))),
+            current_end,
+        )
+    } else {
+        (
+            as_timestamp(field("billingPeriodStart")),
+            as_timestamp(field("billingPeriodEnd")),
+        )
+    };
     let secs = match (start, end) {
-        (Some(s), Some(e)) if e > s => Some(e - s),
+        (Some(s), Some(e)) if e > s => e.checked_sub(s),
         _ => None,
     };
+    let kind = match period.and_then(|p| p.get("type")).and_then(|t| t.as_str()) {
+        Some("USAGE_PERIOD_TYPE_MONTHLY" | "MONTHLY" | "monthly") => "monthly",
+        Some("USAGE_PERIOD_TYPE_WEEKLY" | "WEEKLY" | "weekly") => "weekly",
+        _ if secs.is_some() => kind_for_seconds(secs, "period"),
+        _ if limit.is_some() || (end.is_some() && current_end.is_none()) => "monthly",
+        _ => "period",
+    };
     vec![UsageWindow {
-        kind: kind_for_seconds(secs, "weekly"),
+        kind,
         used_percent: used.clamp(0.0, 100.0),
         resets_at: end,
         window_seconds: secs,
@@ -487,5 +533,57 @@ mod tests {
         assert_eq!(w[0].kind, "weekly");
         assert_eq!(w[0].used_percent, 57.5);
         assert!(parse_grok(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn grok_build_legacy_monthly_credits() {
+        let mut v = json!({"config": {
+            "monthlyLimit": {"val": 2000}, "used": {"val": 80},
+            "billingPeriodStart": "2026-02-01T00:00:00Z",
+            "billingPeriodEnd": "2026-03-01T00:00:00Z"
+        }});
+        let w = parse_grok(&v);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].kind, "monthly");
+        assert_eq!(w[0].used_percent, 4.0);
+        assert_eq!(w[0].window_seconds, Some(28 * 86_400));
+        assert_eq!(w[0].resets_at, parse_rfc3339("2026-03-01T00:00:00Z"));
+
+        // Proto3 may omit a zero-valued Cent.val.
+        v["config"]["used"] = json!({});
+        assert_eq!(parse_grok(&v)[0].used_percent, 0.0);
+        v["config"]["monthlyLimit"] = json!({"val": 0});
+        assert!(parse_grok(&v).is_empty());
+    }
+
+    #[test]
+    fn grok_build_infers_a_month_from_an_untyped_nested_period() {
+        let v = json!({"config": {
+            "creditUsagePercent": 25,
+            "currentPeriod": {"start": "2026-12-01T00:00:00Z", "end": "2027-01-01T00:00:00Z"}
+        }});
+        let w = parse_grok(&v);
+        assert_eq!(w[0].kind, "monthly");
+        assert_eq!(w[0].window_seconds, Some(31 * 86_400));
+        assert_eq!(w[0].resets_at, parse_rfc3339("2027-01-01T00:00:00Z"));
+    }
+
+    #[test]
+    fn grok_build_nested_period_takes_precedence() {
+        let mut v = json!({"config": {
+            "creditUsagePercent": 12.5,
+            "currentPeriod": {"type": "USAGE_PERIOD_TYPE_MONTHLY", "end": 1800000000},
+            "monthlyLimit": {"val": 100}, "used": {"val": 90},
+            "billingPeriodEnd": 1790000000
+        }});
+        let w = parse_grok(&v);
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].kind, "monthly");
+        assert_eq!(w[0].used_percent, 12.5);
+        assert_eq!(w[0].resets_at, Some(1800000000));
+        assert_eq!(w[0].window_seconds, None);
+
+        v["config"]["currentPeriod"]["type"] = json!("USAGE_PERIOD_TYPE_WEEKLY");
+        assert_eq!(parse_grok(&v)[0].kind, "weekly");
     }
 }

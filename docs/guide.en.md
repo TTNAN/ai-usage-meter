@@ -33,7 +33,7 @@ Then sign in to whichever tools you use (the rest just show "Not connected"):
 | Antigravity | Open [Google Antigravity](https://antigravity.google/) and sign in with your Google account | Without Antigravity installed or signed in, your [Gemini CLI](https://github.com/google-gemini/gemini-cli) login is read instead (run `gemini` once); Settings can pin the source |
 | GitHub Copilot | Run `gh auth login` (GitHub CLI) | Picked up automatically if you've signed in with the Copilot CLI |
 
-> Claude on the web, desktop, mobile and Claude Code share one usage pool, and Grok's web app, mobile apps and Grok Build share one weekly pool, so any of them shows the same number. If Google sign-in is blocked in the sign-in window, use email instead.
+> Claude on the web, desktop, mobile and Claude Code share one usage pool, while Grok’s reset cycle depends on the subscription. For legacy annual plans that reset monthly, sign in to Grok Build to see the monthly allowance and reset countdown. If Google sign-in is blocked in the sign-in window, use email instead.
 >
 > On the Gemini CLI fallback, a Gemini CLI signed in with an API key or Vertex AI has no quota endpoint; the row says so and points at a Google-account sign-in. Copilot reads the Copilot subscription on your GitHub account (individual or business), and says so when the subscription has ended.
 
